@@ -140,8 +140,8 @@ options:
                         combined with --all-extras.
   --proxy URL           Proxy URL for all PyPI requests; overrides the HTTPS_PROXY /
                         HTTP_PROXY / ALL_PROXY environment variables. Examples:
-                        http://user:pass@host:8080, socks5://host:1080 (SOCKS needs: pip
-                        install 'pip-size[socks]').
+                        http://user:pass@host:8080, socks5://host:1080 (SOCKS4 is not
+                        supported).
   --no-cache            Bypass cache and always fetch fresh data from PyPI.
   --clear-cache         Delete all cached PyPI responses and exit.
   --quiet               Print only the total size and nothing else.

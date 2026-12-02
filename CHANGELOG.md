@@ -6,6 +6,14 @@ public API between minor releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **HTTP layer moved from `aiohttp` to [`httpp`](https://github.com/mohammadraziei/httpp).** The only runtime dependencies are now `httpp` and `packaging`. HTTP, SOCKS5 and SOCKS5h proxies work out of the box, so the `socks` extra (`aiohttp-socks`) is removed. Error messages (`HTTP 404: Not Found`, `Network error: ...`, `Timeout after 30s`) are unchanged.
+
+### Removed
+
+- The `pip-size[socks]` extra. SOCKS4 proxies are no longer supported (httpp accepts `http://`, `socks5://` and `socks5h://`).
+
 ## [0.4.0] - 2026-11-09
 
 ### Added

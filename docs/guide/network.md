@@ -7,7 +7,7 @@ usual environment variables.
 
 ```bash
 pip-size requests --proxy http://user:pass@host:8080
-pip-size requests --proxy socks5://host:1080         # needs pip-size[socks]
+pip-size requests --proxy socks5://host:1080
 HTTPS_PROXY=http://host:8080 pip-size requests
 ```
 
@@ -17,13 +17,8 @@ The proxy is chosen in this order:
 2. `HTTPS_PROXY` or `HTTP_PROXY`.
 3. `ALL_PROXY` or `SOCKS_PROXY`.
 
-Lowercase variable names work too. SOCKS4 and SOCKS5 proxies need the optional dependency:
-
-```bash
-pip install "pip-size[socks]"
-```
-
-Without it, a SOCKS proxy is refused with a message that says what to install.
+Lowercase variable names work too. HTTP, SOCKS5 and SOCKS5h proxies are supported out of the box;
+SOCKS4 is not. An unusable proxy URL is refused with an error that lists what is supported.
 
 ## Requests
 

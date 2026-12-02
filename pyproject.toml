@@ -30,12 +30,8 @@ classifiers = [
 
 dependencies = [
   "packaging",
-  "aiohttp>=3.8.0",
+  "httpp>=0.10.0",
 ]
-
-[project.optional-dependencies]
-socks = ["aiohttp-socks"]
-
 
 [project.scripts]
 pip-size = "pip_size.__main__:main"

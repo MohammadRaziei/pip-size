@@ -20,7 +20,7 @@ Skipping (kept in the tree, shown with their size, not counted in the total):
 
 Proxy support:
     pip-size "requests" --proxy http://user:pass@host:8080
-    pip-size "requests" --proxy socks5://user:pass@host:1080  # requires: pip install aiohttp-socks
+    pip-size "requests" --proxy socks5://user:pass@host:1080
     HTTP_PROXY=http://host:8080  pip-size "requests"          # env var fallback
     ALL_PROXY=socks5://host:1080 pip-size "requests"
 """
@@ -122,7 +122,7 @@ def main() -> None:
         help=(
             "Proxy URL for all PyPI requests; overrides the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY "
             "environment variables. Examples: http://user:pass@host:8080, socks5://host:1080 "
-            "(SOCKS needs: pip install 'pip-size[socks]')."
+            "(SOCKS4 is not supported)."
         ),
     )
     parser.add_argument(

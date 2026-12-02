@@ -20,9 +20,9 @@ w = pip_size.read_wheel("./dist/mypkg-1.0-py3-none-any.whl")
 
 w.name, w.version                # ('mypkg', '1.0')
 w.size                           # bytes of the .whl file
-w.requires_dist                  # ['aiohttp>=3.8.0', "aiohttp-socks; extra == 'socks'"]
+w.requires_dist                  # ['httpp>=0.10.0', 'packaging']
 w.requires_python                # '>=3.9'
-w.provides_extra                 # ['socks']
+w.provides_extra                 # []
 ```
 
 It returns a `LocalWheel`:

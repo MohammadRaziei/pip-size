@@ -1,6 +1,6 @@
 # Installation
 
-`pip-size` needs **Python 3.9 or newer**. Its only dependencies are `aiohttp` and `packaging`.
+`pip-size` needs **Python 3.9 or newer**. Its only dependencies are `httpp` and `packaging`.
 
 === "pip"
 
@@ -27,12 +27,6 @@ pip-size --version
 ```
 
 
-
-## Optional extras
-
-| Install | Adds |
-| --- | --- |
-| `pip install "pip-size[socks]"` | SOCKS4 and SOCKS5 proxy support, through `aiohttp-socks`. |
 
 ## Isolated installs and `--skip-installed`
 

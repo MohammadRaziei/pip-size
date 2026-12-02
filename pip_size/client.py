@@ -2,30 +2,25 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
+from http import HTTPStatus
+from urllib.parse import urlsplit
 
-import aiohttp
-
-try:
-    from aiohttp_socks import ProxyConnector as _SocksConnector  # type: ignore[import-not-found]
-    _SOCKS_AVAILABLE = True
-except ImportError:
-    _SocksConnector = None          # type: ignore[assignment,misc]
-    _SOCKS_AVAILABLE = False
-
+import httpp
 from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel_filename
 
 from .cache import Cache
 
 log = logging.getLogger(__name__)
 
-PYPI_SIMPLE_API  = "https://pypi.org/simple/{package}/"
-PYPI_RELEASE_API = "https://pypi.org/pypi/{package}/{version}/json"
+PYPI_BASE        = "https://pypi.org"
+PYPI_SIMPLE_API  = PYPI_BASE + "/simple/{package}/"
+PYPI_RELEASE_API = PYPI_BASE + "/pypi/{package}/{version}/json"
 SIMPLE_ACCEPT    = "application/vnd.pypi.simple.v1+json"
 MAX_CONCURRENCY  = 10
-REQUEST_TIMEOUT  = 30   # seconds
+MAX_REDIRECTS    = 10
+REQUEST_TIMEOUT  = 30   # seconds, for the whole request
 
 
 
@@ -98,53 +93,34 @@ class PyPIClient:
     ) -> None:
         self.proxy_url = resolve_proxy_url(proxy)
         self.use_cache = use_cache
-        # Created in __aenter__: before Python 3.10 a Semaphore binds to the current event loop at construction.
-        self._sem: asyncio.Semaphore | None = None
-        self._session: aiohttp.ClientSession | None = None
+        self._client: httpp.AsyncClient | None = None
 
-    # ── proxy helpers ────────────────────────────────────────────────
-
-    def _make_connector(self) -> aiohttp.BaseConnector:
-        if self.proxy_url is None:
-            return aiohttp.TCPConnector(limit=MAX_CONCURRENCY)
-
-        scheme = self.proxy_url.split("://")[0].lower()
-        if scheme in ("socks4", "socks5", "socks5h"):
-            if not _SOCKS_AVAILABLE:
-                raise RuntimeError(
-                    f"SOCKS proxy requested ({self.proxy_url!r}) but 'aiohttp-socks' "
-                    "is not installed.\n  Fix: pip install aiohttp-socks"
-                )
-            log.debug("using SOCKS connector  url=%s", self.proxy_url)
-            return _SocksConnector.from_url(self.proxy_url, limit=MAX_CONCURRENCY)
-
-        log.debug("using HTTP proxy  url=%s", self.proxy_url)
-        return aiohttp.TCPConnector(limit=MAX_CONCURRENCY)
-
-    @property
-    def _request_proxy(self) -> str | None:
-        """For SOCKS the proxy is baked into the connector; HTTP needs per-request kwarg."""
-        if self.proxy_url is None:
-            return None
-        scheme = self.proxy_url.split("://")[0].lower()
-        return None if scheme in ("socks4", "socks5", "socks5h") else self.proxy_url
-
-    # ── session lifecycle ────────────────────────────────────────────
+    # ── client lifecycle ─────────────────────────────────────────────
 
     async def __aenter__(self) -> PyPIClient:
-        self._sem = asyncio.Semaphore(MAX_CONCURRENCY)
-        self._session = aiohttp.ClientSession(
-            connector = self._make_connector(),
-            headers   = {"User-Agent": "pip-size/1.0"},
-            timeout   = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
-        )
+        # httpp queues requests beyond max_connections itself, so no semaphore is needed here.
+        # HTTP, SOCKS5 and SOCKS5h proxies are handled natively by httpp (no extra package).
+        log.debug("proxy  url=%s", self.proxy_url or "none")
+        try:
+            self._client = httpp.AsyncClient(
+                PYPI_BASE,
+                max_connections = MAX_CONCURRENCY,
+                headers         = {"User-Agent": "pip-size/1.0"},
+                max_time        = REQUEST_TIMEOUT,
+                max_redirects   = MAX_REDIRECTS,
+                proxy           = self.proxy_url,
+            )
+        except (ValueError, TypeError) as exc:
+            raise RuntimeError(
+                f"Unusable proxy {self.proxy_url!r}: {exc}\n"
+                "  Supported: http://host:port, socks5://host:port, socks5h://host:port (SOCKS4 is not supported)"
+            ) from exc
         return self
 
     async def __aexit__(self, *_: object) -> None:
-        if self._session:
-            await self._session.close()
-            self._session = None
-        self._sem = None
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
 
     # ── public API ───────────────────────────────────────────────────
 
@@ -185,19 +161,27 @@ class PyPIClient:
     # ── internal ─────────────────────────────────────────────────────
 
     async def _get(self, url: str, accept: str) -> dict:
-        if self._session is None or self._sem is None:
+        if self._client is None:
             raise RuntimeError("PyPIClient must be used as an async context manager")
 
+        parts = urlsplit(url)
+        path  = parts.path + (f"?{parts.query}" if parts.query else "")
         log.debug("GET %s%s", url, f"  (proxy: {self.proxy_url})" if self.proxy_url else "")
-        async with self._sem:
+
+        # httpp does not raise for network failures: they come back as a response with status 0 and .error set.
+        resp = await self._client.get(path, headers={"Accept": accept})
+        if resp.error == "timeout":
+            raise RuntimeError(f"Timeout after {REQUEST_TIMEOUT}s  ({url})")
+        if resp.failed:
+            raise RuntimeError(f"Network error: {resp.error}: {resp.error_message}")
+        if resp.status != 200:
             try:
-                async with self._session.get(
-                    url, proxy=self._request_proxy, headers={"Accept": accept},
-                ) as resp:
-                    if resp.status != 200:
-                        raise RuntimeError(f"HTTP {resp.status}: {resp.reason}  ({url})")
-                    return await resp.json(content_type=None)
-            except aiohttp.ClientError as exc:
-                raise RuntimeError(f"Network error: {exc}") from exc
-            except asyncio.TimeoutError as exc:
-                raise RuntimeError(f"Timeout after {REQUEST_TIMEOUT}s  ({url})") from exc
+                reason = HTTPStatus(resp.status).phrase
+            except ValueError:
+                reason = "Unknown"
+            raise RuntimeError(f"HTTP {resp.status}: {reason}  ({url})")
+        try:
+            return resp.json()
+        except ValueError as exc:
+            msg = f"Invalid JSON from {url}: {exc}"
+            raise RuntimeError(msg) from exc
