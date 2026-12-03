@@ -58,7 +58,7 @@ pip install pip-size
 ```
 
 Requires Python 3.9 or newer. The same install gives you the `pip-size` command and the `pip_size`
-module. For SOCKS proxies: `pip install "pip-size[socks]"`.
+module. HTTP, SOCKS5 and SOCKS5h proxies work out of the box, with no extra to install.
 
 ## Quick start
 

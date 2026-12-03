@@ -6,9 +6,12 @@ public API between minor releases.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
 ### Changed
 
 - **HTTP layer moved from `aiohttp` to [`httpp`](https://github.com/mohammadraziei/httpp).** The only runtime dependencies are now `httpp` and `packaging`. HTTP, SOCKS5 and SOCKS5h proxies work out of the box, so the `socks` extra (`aiohttp-socks`) is removed. Error messages (`HTTP 404: Not Found`, `Network error: ...`, `Timeout after 30s`) are unchanged.
+- The pytest matrix job in `tests.yml` runs on `ubuntu-24.04` instead of `ubuntu-latest`: `ubuntu-latest` is now 26.04, which has no prebuilt Python 3.9 for `actions/setup-python`.
 
 ### Removed
 
@@ -66,7 +69,8 @@ public API between minor releases.
 
 See the [release page](https://github.com/MohammadRaziei/pip-size/releases/tag/v0.2.0).
 
-[Unreleased]: https://github.com/MohammadRaziei/pip-size/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/MohammadRaziei/pip-size/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/MohammadRaziei/pip-size/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MohammadRaziei/pip-size/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/MohammadRaziei/pip-size/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/MohammadRaziei/pip-size/compare/v0.2.0...v0.3.0
