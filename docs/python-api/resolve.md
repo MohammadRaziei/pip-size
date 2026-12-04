@@ -60,7 +60,7 @@ pip_size.resolve("requests", proxy="http://host:8080", use_cache=False)
 
 ## Progress
 
-`progress` receives the same lines the command line prints while it works:
+`progress` receives one line of text per package as it is resolved:
 
 ```python
 lines = []

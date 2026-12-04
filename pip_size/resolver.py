@@ -129,8 +129,9 @@ class DependencyResolver:
             raise ResolutionError(f"Could not resolve {root.name!r}: {self._root_error or 'unknown error'}")
         return pkg
 
-    def _say(self, message: str) -> None:
-        log.info("%s", message.strip())
+    def _say(self, message: str, *, trace: str) -> None:
+        """``message`` goes to the ``progress`` callback, ``trace`` (plain text) to the ``-v`` log."""
+        log.info("%s", trace)
         if self._progress is not None:
             self._progress(message)
 
@@ -152,7 +153,10 @@ class DependencyResolver:
             )
             requires: list[str] = wheel.requires_dist
             origin = "built from source" if wheel.built_from else "local file"
-            self._say(f"{indent}  ✓ {pkg.name}=={pkg.version}  →  {pkg.filename}  ({origin})")
+            self._say(
+                f"{indent}  ✓ {pkg.name}=={pkg.version}  →  {pkg.filename}  ({origin})",
+                trace=f"Using {pkg.name}=={pkg.version} ({pkg.filename}, {origin})",
+            )
         else:
             try:
                 version, best_file, release = await self._select(item)
@@ -170,7 +174,12 @@ class DependencyResolver:
                 skipped   = reason,
             )
             note = f"  (skipped: {reason})" if reason else ""
-            self._say(f"{indent}  ✓ {pkg.name}=={pkg.version}  →  {pkg.filename}{note}")
+            required_by = f", required by {item.parent.name}" if item.parent else ""
+            self._say(
+                f"{indent}  ✓ {pkg.name}=={pkg.version}  →  {pkg.filename}{note}",
+                trace=f"Selected {pkg.name}=={pkg.version} ({pkg.filename}{', skipped: ' + reason if reason else ''})"
+                f"{required_by}",
+            )
 
             if reason or self._no_deps:
                 self._attach(key, pkg, item)
@@ -181,7 +190,10 @@ class DependencyResolver:
             except RuntimeError as exc:
                 # The package itself resolved; only its dependency list is unknown.
                 self.warnings.append(f"{item.name}=={version}: dependencies unavailable ({exc})")
-                self._say(f"{indent}  ⚠ {item.name}  (dependencies unavailable: {exc})")
+                self._say(
+                    f"{indent}  ⚠ {item.name}  (dependencies unavailable: {exc})",
+                    trace=f"{item.name}: dependencies unavailable ({exc})",
+                )
                 release = {"requires_dist": []}
             requires = release["requires_dist"]
 
@@ -201,7 +213,7 @@ class DependencyResolver:
             self._root_error = reason
         else:
             self.warnings.append(f"{item.name}: {reason}")
-        self._say(f"{indent}  ✗ {item.name}  (error: {reason})")
+        self._say(f"{indent}  ✗ {item.name}  (error: {reason})", trace=f"{item.name}: error: {reason}")
 
     async def _select(self, item: _WorkItem) -> tuple[str, dict | None, dict | None]:
         """Pick (version, best_file, release_data_or_None) for a registry package."""

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from http import HTTPStatus
 from urllib.parse import urlsplit
 
 import httpp
 from packaging.utils import canonicalize_name, parse_sdist_filename, parse_wheel_filename
 
+from . import trace
 from .cache import Cache
 
 log = logging.getLogger(__name__)
@@ -166,22 +168,29 @@ class PyPIClient:
 
         parts = urlsplit(url)
         path  = parts.path + (f"?{parts.query}" if parts.query else "")
-        log.debug("GET %s%s", url, f"  (proxy: {self.proxy_url})" if self.proxy_url else "")
+        log.debug("GET %s", url, extra=trace.SENT)
 
         # httpp does not raise for network failures: they come back as a response with status 0 and .error set.
+        started = time.perf_counter()
         resp = await self._client.get(path, headers={"Accept": accept})
+        if not resp.failed:
+            log.debug("%d %s  (%.2fs)", resp.status, _reason(resp.status), time.perf_counter() - started,
+                      extra=trace.RECEIVED)
         if resp.error == "timeout":
             raise RuntimeError(f"Timeout after {REQUEST_TIMEOUT}s  ({url})")
         if resp.failed:
             raise RuntimeError(f"Network error: {resp.error}: {resp.error_message}")
         if resp.status != 200:
-            try:
-                reason = HTTPStatus(resp.status).phrase
-            except ValueError:
-                reason = "Unknown"
-            raise RuntimeError(f"HTTP {resp.status}: {reason}  ({url})")
+            raise RuntimeError(f"HTTP {resp.status}: {_reason(resp.status)}  ({url})")
         try:
             return resp.json()
         except ValueError as exc:
             msg = f"Invalid JSON from {url}: {exc}"
             raise RuntimeError(msg) from exc
+
+
+def _reason(status: int) -> str:
+    try:
+        return HTTPStatus(status).phrase
+    except ValueError:
+        return "Unknown"

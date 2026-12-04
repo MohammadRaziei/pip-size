@@ -6,25 +6,31 @@
 pip-size requests
 ```
 
-While it works, `pip-size` prints one line per resolved package, then the tree:
+`pip-size` prints the dependency tree:
 
 ```text
-🔍 Resolving 'requests'...
-  ✓ requests==2.34.2  →  requests-2.34.2-py3-none-any.whl
-    ✓ charset_normalizer==3.5.2  →  charset_normalizer-3.5.2-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
-    ✓ idna==3.20  →  idna-3.20-py3-none-any.whl
-    ✓ urllib3==2.8.0  →  urllib3-2.8.0-py3-none-any.whl
-    ✓ certifi==2026.10.23  →  certifi-2026.10.23-py3-none-any.whl
-
-  requests==2.34.2  71.4 KB  (total: 655.3 KB)
-  ├── certifi==2026.10.23  131.9 KB
-  ├── charset_normalizer==3.5.2  251.6 KB
+  requests==2.34.2  71.4 KB  (total: 647.9 KB)
+  ├── certifi==2026.11.20  124.9 KB
+  ├── charset_normalizer==3.5.3  251.1 KB
   ├── idna==3.20  68.0 KB
   └── urllib3==2.8.0  132.5 KB
 ```
 
-The `→` lines show the file chosen for each package: the wheel that matches your Python version
-and platform, as pip would pick it. Nothing is downloaded; names and sizes come from PyPI metadata.
+Nothing is downloaded; names and sizes come from PyPI metadata. To see which file was chosen for
+each package, the wheel that matches your Python version and platform as pip would pick it, add
+`-v`. The trace goes to stderr in the style of `curl -v`:
+
+```text
+$ pip-size requests -v
+* Resolving 'requests'
+* Selected requests==2.34.2 (requests-2.34.2-py3-none-any.whl)
+* Selected urllib3==2.8.0 (urllib3-2.8.0-py3-none-any.whl), required by requests
+* Selected idna==3.20 (idna-3.20-py3-none-any.whl), required by requests
+* Selected certifi==2026.11.20 (certifi-2026.11.20-py3-none-any.whl), required by requests
+* Selected charset_normalizer==3.5.3 (charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl), required by requests
+* Done, total download size 647.9 KB
+...
+```
 
 ### Reading the tree
 

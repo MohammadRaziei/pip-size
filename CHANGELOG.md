@@ -6,6 +6,14 @@ public API between minor releases.
 
 ## [Unreleased]
 
+### Added
+
+- **`-v` / `--verbose` prints a `curl -v`-style trace on stderr.** One `* ...` line per step: `* Resolving 'requests'`, `* Selected idna==3.20 (idna-3.20-py3-none-any.whl), required by requests`, `* Done, total download size 647.9 KB`. `-vv` (alias `--extra-verbose`) adds the debug detail, with each HTTP request and its response as `> GET <url>` / `< 200 OK  (0.31s)`. The trace is on stderr, so it can be combined with `--json` and `--quiet`.
+
+### Changed
+
+- **The `🔍 Resolving ...` header and the per-package `✓ name==version → file` lines are no longer printed by default.** They are now the `-v` trace described above, on stderr instead of stdout, so a normal run prints only the tree. `PipSize` follows the command line; the `progress` callback of `resolve()` / `resolve_async()` is unchanged.
+
 ## [0.5.0] - 2026-12-04
 
 ### Changed

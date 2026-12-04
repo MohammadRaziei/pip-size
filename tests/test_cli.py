@@ -105,3 +105,76 @@ def test_version_flag(monkeypatch, capsys):
 
     assert run_cli(monkeypatch, "--version") == 0
     assert capsys.readouterr().out.strip() == f"pip-size {__version__}"
+
+
+# ---- -v: curl-style trace on stderr --------------------------------------------------------
+
+@pytest.fixture
+def clean_trace_logger():
+    import logging
+    logger = logging.getLogger("pip_size")
+    handlers, level, propagate = list(logger.handlers), logger.level, logger.propagate
+    yield
+    logger.handlers[:] = handlers
+    logger.setLevel(level)
+    logger.propagate = propagate
+
+
+def test_default_run_prints_only_the_tree(monkeypatch, capsys, clean_trace_logger):
+    ok_cli(monkeypatch, "root")
+    out, err = capsys.readouterr()
+    assert err == ""
+    assert "Resolving" not in out and "✓" not in out
+    assert out.lstrip().startswith("root==2.0")
+
+
+def test_verbose_traces_on_stderr_in_curl_style(monkeypatch, capsys, clean_trace_logger):
+    ok_cli(monkeypatch, "root", "-v")
+    out, err = capsys.readouterr()
+    lines = err.splitlines()
+    assert lines[0] == "* Resolving 'root'"
+    assert "* Selected root==2.0 (root-2.0-py3-none-any.whl)" in lines
+    assert "* Selected child==1.5 (child-1.5-py3-none-any.whl), required by root" in lines
+    assert lines[-1].startswith("* Done, total download size")
+    assert all(line.startswith("* ") for line in lines)
+    assert "Resolving" not in out and "*" not in out      # stdout is only the result
+
+
+def test_verbose_keeps_machine_output_clean(monkeypatch, capsys, clean_trace_logger):
+    ok_cli(monkeypatch, "root", "-v", "--quiet", "--bytes")
+    out, err = capsys.readouterr()
+    assert out.strip() == "1250"
+    assert err.startswith("* Resolving 'root'")
+
+
+def test_double_verbose_adds_debug_lines(monkeypatch, capsys, clean_trace_logger):
+    ok_cli(monkeypatch, "root", "-v", "--quiet")
+    single = capsys.readouterr().err.splitlines()
+    ok_cli(monkeypatch, "root", "-vv", "--quiet")
+    double = capsys.readouterr().err.splitlines()
+    assert len(double) > len(single)
+    assert all(line.startswith("* ") for line in double)
+
+
+def test_extra_verbose_is_an_alias_of_vv(monkeypatch, capsys, clean_trace_logger):
+    ok_cli(monkeypatch, "root", "-vv", "--quiet")
+    double = capsys.readouterr().err
+    ok_cli(monkeypatch, "root", "--extra-verbose", "--quiet")
+    assert capsys.readouterr().err == double
+
+
+def test_curl_formatter_styles():
+    import logging
+    from pip_size import trace
+    from pip_size.trace import CurlFormatter
+
+    def fmt(level, msg, **extra):
+        record = logging.LogRecord("pip_size", level, __file__, 1, msg, None, None)
+        record.__dict__.update(extra)
+        return CurlFormatter().format(record)
+
+    assert fmt(logging.INFO, "Resolving 'x'") == "* Resolving 'x'"
+    assert fmt(logging.DEBUG, "GET https://pypi.org/simple/x/", **trace.SENT) == "> GET https://pypi.org/simple/x/"
+    assert fmt(logging.DEBUG, "200 OK  (0.31s)", **trace.RECEIVED) == "< 200 OK  (0.31s)"
+    assert fmt(logging.DEBUG, "GET is just text here") == "* GET is just text here"
+    assert fmt(logging.WARNING, "careful") == "Warning: careful"

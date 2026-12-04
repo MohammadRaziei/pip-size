@@ -156,7 +156,7 @@ async def build_wheel(
     """Build a wheel from *source* in a temporary directory and read its metadata."""
     builder_command(source, Path("."), source.target)    # fail early if nothing can build it
     message = f"  ⚙ building a wheel from {source.display} ..."
-    log.info("%s", message.strip())
+    log.info("Building a wheel from %s ...", source.display)
     if progress is not None:
         progress(message)
 

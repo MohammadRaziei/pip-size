@@ -56,8 +56,8 @@ See [Proxies and cache](guide/network.md).
 
 | Option | Meaning |
 | --- | --- |
-| `--verbose` | INFO logging. |
-| `--extra-verbose` | DEBUG logging: HTTP requests, wheel scoring, marker evaluation, cache hits. |
+| `-v`, `--verbose` | Trace the resolution steps on stderr, in the style of `curl -v`: one `* ...` line per step (which file was selected for each package and why it is in the tree). Without it, only the result is printed. |
+| `-vv`, `--extra-verbose` | Everything in `-v`, plus debug detail: HTTP requests and responses (`> GET ...` / `< 200 OK`), wheel scoring, marker evaluation, cache hits. |
 | `--version` | Print the version and exit. |
 | `-h`, `--help` | Show the help and exit. |
 
@@ -77,10 +77,19 @@ warning and the rest of the tree is still printed.
 | Stream | Contents |
 | --- | --- |
 | stdout | The result. With `--json` or `--quiet`, nothing else. |
-| stderr | Errors, such as `❌ Could not resolve ...`. Logging output (`--verbose`) goes to stderr as well. |
+| stderr | Errors, such as `❌ Could not resolve ...`, and the `-v` / `-vv` trace. |
 
-Without `--json` or `--quiet`, the progress lines (`✓ name==version → file`) and the tree both go
-to stdout.
+The trace is on stderr, so `-v` can be combined with `--json` or `--quiet` without touching the
+result on stdout:
+
+```text
+$ pip-size idna -v
+* Resolving 'idna'
+* Selected idna==3.20 (idna-3.20-py3-none-any.whl)
+* Done, total download size 68.0 KB
+
+  idna==3.20  68.0 KB
+```
 
 ## Environment variables
 
@@ -112,7 +121,7 @@ pip-size fastapi --json | python -m json.tool  # pretty-print the JSON
 usage: pip-size [-h] [--version] [--no-deps] [-a] [--all-extras-deep] [--extras PATTERNS]
                 [--skip NAMES] [--skip-installed] [--installed-from PYTHON] [--skip-file FILE]
                 [--proxy URL] [--no-cache] [--clear-cache] [--quiet] [--bytes] [--json]
-                [--verbose | --extra-verbose]
+                [-v] [--extra-verbose]
                 [package]
 
 Calculate real download size of a PyPI package. Zero downloads.
@@ -147,8 +156,10 @@ options:
   --quiet               Print only the total size and nothing else.
   --bytes               Report all sizes in raw bytes instead of human-readable units.
   --json                Output the full dependency tree as JSON.
-  --verbose             Enable INFO logging.
-  --extra-verbose       Enable DEBUG logging (HTTP, wheel scoring, marker evaluation, cache).
+  -v, --verbose         Trace the resolution steps on stderr, in the style of curl -v ('* ...'
+                        lines). Repeat (-vv) to add HTTP requests, wheel scoring, marker
+                        evaluation and cache hits.
+  --extra-verbose       Same as -vv.
 
 skipping:
   Skipped dependencies stay in the tree with their size and are tagged [skipped: ...], but

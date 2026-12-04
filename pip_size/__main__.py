@@ -8,8 +8,8 @@ Usage:
     pip-size "requests" --no-deps
     pip-size "requests==2.31.0"
     pip-size "requests" --all-extras
-    pip-size "requests" --verbose
-    pip-size "requests" --extra-verbose
+    pip-size "requests" -v                               # trace the steps on stderr, like curl -v
+    pip-size "requests" -vv                              # ... plus HTTP requests, wheel scoring, cache
     pip-size "requests" --no-cache
     pip-size --clear-cache
 
@@ -29,7 +29,7 @@ import sys
 import logging
 import argparse
 
-from . import Cache, PipSize
+from . import Cache, PipSize, trace
 from .__about__ import __version__
 
 log = logging.getLogger("pip_size")
@@ -151,24 +151,24 @@ def main() -> None:
         help="Output the full dependency tree as JSON.",
     )
 
-    verbosity = parser.add_mutually_exclusive_group()
-    verbosity.add_argument(
-        "--verbose",
-        action="store_true",
-        help="Enable INFO logging.",
+    parser.add_argument(
+        "-v", "--verbose",
+        action="count",
+        default=0,
+        help="Trace the resolution steps on stderr, in the style of curl -v ('* ...' lines). "
+             "Repeat (-vv) to add HTTP requests, wheel scoring, marker evaluation and cache hits.",
     )
-    verbosity.add_argument(
+    parser.add_argument(
         "--extra-verbose",
         action="store_true",
-        help="Enable DEBUG logging (HTTP, wheel scoring, marker evaluation, cache).",
+        help="Same as -vv.",
     )
 
     args = parser.parse_args()
 
-    if args.extra_verbose:
-        logging.basicConfig(level=logging.DEBUG, format="%(levelname)-8s  %(name)s  %(message)s")
-    elif args.verbose:
-        logging.basicConfig(level=logging.INFO,  format="%(levelname)-8s  %(message)s")
+    verbosity = max(args.verbose, 2 if args.extra_verbose else 0)
+    if verbosity:
+        trace.enable(logging.DEBUG if verbosity >= 2 else logging.INFO)
     else:
         logging.basicConfig(level=logging.WARNING)
 

@@ -2,13 +2,13 @@
 
 | Flag | Output on stdout |
 | --- | --- |
-| *(none)* | Progress lines, then the tree. Meant for people. |
+| *(none)* | The tree. Meant for people. |
 | `--quiet` | The total size, one line. |
 | `--quiet --bytes` | The total size in bytes, one line. |
 | `--json` | One JSON document. Nothing else. |
 
-`--json` and `--quiet` suppress the header and the progress lines, so stdout can be piped straight
-into another program. Errors always go to stderr.
+stdout only ever holds the result, so it can be piped straight into another program. Errors and the
+`-v` trace (`* Selected ...` lines, like `curl -v`) go to stderr.
 
 ## The tree
 

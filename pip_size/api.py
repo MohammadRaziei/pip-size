@@ -206,12 +206,7 @@ class PipSize:
         machine = self.quiet or self.as_json          # stdout must stay clean
         printer = Printer(as_bytes=self.as_bytes)
 
-        self._print_header(package_spec)
-        log.info(
-            "starting  spec=%s  no_deps=%s  all_extras=%s  extras_filter=%s  cache=%s  proxy=%s",
-            package_spec, self.no_deps, self.all_extras, self.extras_filter,
-            self.use_cache, resolve_proxy_url(self.proxy) or "none",
-        )
+        self._log_header(package_spec)
         log.debug("cache dir: %s", Cache.directory())
 
         try:
@@ -227,14 +222,13 @@ class PipSize:
                 installed_from = self.installed_from,
                 use_cache      = self.use_cache,
                 proxy          = self.proxy,
-                progress       = None if machine else print,
             )
         except PipSizeError as exc:
             if not machine:
                 print(f"\n❌ {exc}", file=sys.stderr)
             return False
 
-        log.info("resolved  total=%s", Printer.format_size(res.total_size))
+        log.info("Done, total download size %s", Printer.format_size(res.total_size))
 
         if self.as_json:
             printer.print_json(res)
@@ -244,27 +238,24 @@ class PipSize:
             printer.print_tree(res)
         return True
 
-    def _print_header(self, package_spec: str) -> None:
-        if self.quiet or self.as_json:
-            return
-        notes = []
+    def _log_header(self, package_spec: str) -> None:
+        """The opening lines of the ``-v`` trace."""
+        log.info("Resolving '%s'", package_spec)
         if not self.use_cache:
-            notes.append("cache disabled")
+            log.info("Cache disabled")
         if self.all_extras_deep:
-            notes.append("all extras, deep")
+            log.info("Including all extras, deep")
         elif self.all_extras:
-            notes.append("all extras")
+            log.info("Including all extras")
         if self.extras_filter:
-            notes.append(f"extras: {', '.join(sorted(self.extras_filter))}")
+            log.info("Extras: %s", ", ".join(sorted(self.extras_filter)))
         if self.skip:
             names = [self.skip] if isinstance(self.skip, str) else list(self.skip)
-            notes.append(f"skip: {', '.join(names)}")
+            log.info("Skipping: %s", ", ".join(names))
         if self.skip_installed or self.installed_from:
-            notes.append("skipping installed packages")
+            log.info("Skipping installed packages")
         if self.skip_files:
-            notes.append("skip files: " + ", ".join(self.skip_files))
+            log.info("Skip files: %s", ", ".join(self.skip_files))
         proxy = resolve_proxy_url(self.proxy)
         if proxy:
-            notes.append(f"proxy: {proxy}")
-        suffix = f"  ({', '.join(notes)})" if notes else ""
-        print(f"\n🔍 Resolving '{package_spec}'...{suffix}")
+            log.info("Using proxy %s", proxy)
