@@ -6,6 +6,8 @@ public API between minor releases.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-04
+
 ### Added
 
 - **`-v` / `--verbose` prints a `curl -v`-style trace on stderr.** One `* ...` line per step: `* Resolving 'requests'`, `* Selected idna==3.20 (idna-3.20-py3-none-any.whl), required by requests`, `* Done, total download size 647.9 KB`. `-vv` (alias `--extra-verbose`) adds the debug detail, with each HTTP request and its response as `> GET <url>` / `< 200 OK  (0.31s)`. The trace is on stderr, so it can be combined with `--json` and `--quiet`.
@@ -77,7 +79,8 @@ public API between minor releases.
 
 See the [release page](https://github.com/MohammadRaziei/pip-size/releases/tag/v0.2.0).
 
-[Unreleased]: https://github.com/MohammadRaziei/pip-size/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/MohammadRaziei/pip-size/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/MohammadRaziei/pip-size/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MohammadRaziei/pip-size/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MohammadRaziei/pip-size/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/MohammadRaziei/pip-size/compare/v0.3.0...v0.3.1
