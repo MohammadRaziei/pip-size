@@ -178,3 +178,28 @@ def test_curl_formatter_styles():
     assert fmt(logging.DEBUG, "200 OK  (0.31s)", **trace.RECEIVED) == "< 200 OK  (0.31s)"
     assert fmt(logging.DEBUG, "GET is just text here") == "* GET is just text here"
     assert fmt(logging.WARNING, "careful") == "Warning: careful"
+
+
+# ---- -r / --requirement ---------------------------------------------------------------------
+
+def test_requirement_file_option(monkeypatch, capsys, tmp_path):
+    reqs = tmp_path / "requirements.txt"
+    reqs.write_text("root==2.0\nleaf\n")
+    ok_cli(monkeypatch, "-r", str(reqs), "--quiet", "--bytes")
+    assert capsys.readouterr().out.strip() == "1250"
+
+
+def test_requirement_file_with_a_package(monkeypatch, capsys, tmp_path):
+    reqs = tmp_path / "requirements.txt"
+    reqs.write_text("child\n")
+    ok_cli(monkeypatch, "shared==1.0", "--requirement", str(reqs), "--quiet", "--bytes")
+    assert capsys.readouterr().out.strip() == str(200 + 50 + 40)
+
+
+def test_requirement_file_errors_exit_nonzero(monkeypatch, capsys, tmp_path):
+    assert run_cli(monkeypatch, "-r", str(tmp_path / "missing.txt")) == 1
+    assert "cannot read requirements file" in capsys.readouterr().err
+    bad = tmp_path / "bad.txt"
+    bad.write_text("leaf\nno-such-package\n")
+    assert run_cli(monkeypatch, "-r", str(bad)) == 1
+    assert "no-such-package" in capsys.readouterr().err

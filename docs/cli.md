@@ -2,6 +2,7 @@
 
 ```text
 pip-size [options] package
+pip-size [options] -r requirements.txt
 ```
 
 `package` is a requirement (`requests`, `requests==2.31.0`, `requests[socks]`, `httpx>=0.27,<1`)
@@ -9,7 +10,16 @@ the path to a [local wheel](guide/local-wheels.md) (`./dist/mypkg-1.0-py3-none-a
 with extras: `...whl[server]`), or a source to build a wheel from first: a project directory, a VCS
 URL or an sdist, see [Directories, git URLs and archives](guide/source-builds.md).
 
+To size a whole project, give a requirements file with `-r` instead of (or next to) a package:
+see [Requirements files](#requirements-files).
+
 ## Options
+
+### Input
+
+| Option | Meaning |
+| --- | --- |
+| `-r FILE`, `--requirement FILE` | Resolve every requirement of a requirements file together, like `pip install -r`. Repeatable; `-` reads stdin. Can be combined with a `package`. |
 
 ### Dependencies
 
@@ -102,9 +112,42 @@ $ pip-size idna -v
 
 Lowercase spellings (`https_proxy`, ...) work too.
 
+## Requirements files
+
+`-r` resolves all the listed packages in one go and prints one tree whose top node is the file:
+
+```text
+$ pip-size -r requirements.txt
+
+  requirements.txt  (total: 1.6 MB)
+  ├── flask==3.1.3  101.0 KB  (total: 625.8 KB)
+  │   └── ...
+  ├── idna==3.20  68.0 KB
+  └── requests==2.34.2  71.4 KB  (total: 579.9 KB)
+      └── ...
+```
+
+- **Shared dependencies are counted once.** A package needed by several requirements, or listed
+  and also pulled in by another one, appears once in the tree and once in the total, as it would
+  in one `pip install`.
+- **Every option still applies.** `--skip`, `--skip-installed`, `--no-deps`, `--all-extras`,
+  `--extras`, `--json`, `--quiet` and the rest work on the whole file; extras options apply to each
+  listed package.
+- **All packages must resolve.** If any listed package cannot be resolved, nothing is totalled:
+  pip-size lists the failing ones and exits with status 1, so the number is never silently wrong.
+- **Supported syntax:** one requirement per line, `#` comments, `\` line continuation,
+  `-r other.txt` includes (relative to the including file), `--hash=...` options and environment
+  markers (a requirement whose marker is false is left out). Direct URLs, local paths and `-e`
+  entries cannot be sized from PyPI: they are skipped and reported under *Warnings*, together with
+  ignored `-c` and index options.
+
 ## Examples
 
 ```bash
+pip-size -r requirements.txt --quiet --bytes   # one number for the whole project
+pip-size -r requirements.txt --skip-installed  # only what is still missing
+pip-size flask -r requirements.txt             # a package plus a file, in one tree
+pip freeze | pip-size -r -                     # a requirements file from stdin
 pip-size "requests[socks]" --skip idna        # extras and skipping together
 pip-size mypkg --extras "test,dev*" --no-deps  # the package alone, with extras named
 pip-size ./dist/mypkg-*.whl --skip-installed   # the glob must match exactly one file
@@ -134,6 +177,9 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
+  -r FILE, --requirement FILE
+                        Size a whole requirements file, like pip install -r (repeatable; '-' reads
+                        stdin). Shared dependencies are counted once. Can be combined with a package.
   --version             show program's version number and exit
   --no-deps             Show size of the package itself only, without resolving dependencies.
   -a, --all-extras      Activate EVERY extra declared by the root package (worst-case install

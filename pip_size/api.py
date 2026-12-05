@@ -35,6 +35,7 @@ from .client import PyPIClient, resolve_proxy_url
 from .errors import PipSizeError, ResolutionError
 from .models import Resolution
 from .printer import Printer
+from .requirements import parse_requirements_file
 from .resolver import DependencyResolver
 from .skip import SkipRules
 from .wheel import parse_wheel_spec, read_wheel
@@ -51,8 +52,9 @@ def _as_set(values: str | Iterable[str] | None) -> set[str] | None:
 
 
 async def resolve_async(
-    spec:           str | os.PathLike[str] | Requirement,
+    spec:           str | os.PathLike[str] | Requirement | None = None,
     *,
+    requirements:   str | os.PathLike[str] | Iterable[str | os.PathLike[str]] = (),
     no_deps:        bool                         = False,
     all_extras:     bool                         = False,
     all_extras_deep: bool                        = False,
@@ -73,6 +75,9 @@ async def resolve_async(
                     a Requirement, the path to a local .whl (optionally "x.whl[extra]"), or a
                     source to build a wheel from first: a project directory, an sdist archive,
                     or a VCS URL ("git+https://...", "name @ git+https://...")
+    requirements    requirements file(s) to resolve together, like ``pip install -r`` ("-" = stdin).
+                    The result is a group node holding every requested package; a package needed
+                    by several of them is counted once. Can be combined with a plain *spec*.
     no_deps         only the package itself
     all_extras      activate every extra declared by the ROOT package
     all_extras_deep also activate every extra of every dependency (unbounded: can resolve thousands of packages)
@@ -83,12 +88,23 @@ async def resolve_async(
     installed_from  python executable whose environment --skip_installed inspects
     skip_rules      a prebuilt SkipRules (overrides the four skip arguments above)
 
-    Raises ResolutionError if the root package cannot be resolved.
+    Raises ResolutionError if the root package (or, with *requirements*, any requested package)
+    cannot be resolved, RequirementsFileError if a requirements file is unreadable or invalid.
     """
+    files = _as_paths(requirements)
+    if spec is None and not files:
+        raise ResolutionError("no package given")
     rules = skip_rules or SkipRules.build(
         names=skip, skip_installed=skip_installed, freeze_files=skip_files, python=installed_from,
     )
     extras_filter = _as_set(extras)
+
+    if files:
+        return await _resolve_requirements(
+            spec, files, rules=rules, extras_filter=extras_filter, no_deps=no_deps,
+            all_extras=all_extras, all_extras_deep=all_extras_deep, use_cache=use_cache,
+            proxy=proxy, progress=progress,
+        )
 
     wheel = None
     req   = None
@@ -132,6 +148,66 @@ async def resolve_async(
     return Resolution(root=root, conflicts=resolver.conflicts, warnings=resolver.warnings)
 
 
+def _as_paths(values: str | os.PathLike[str] | Iterable[str | os.PathLike[str]]) -> list[str]:
+    if isinstance(values, (str, os.PathLike)):
+        return [os.fspath(values)]
+    return [os.fspath(v) for v in values]
+
+
+async def _resolve_requirements(
+    spec:  str | os.PathLike[str] | Requirement | None,
+    files: list[str],
+    *,
+    rules:           SkipRules,
+    extras_filter:   set[str] | None,
+    no_deps:         bool,
+    all_extras:      bool,
+    all_extras_deep: bool,
+    use_cache:       bool,
+    proxy:           str | None,
+    progress:        Callable[[str], None] | None,
+) -> Resolution:
+    """The ``requirements=`` branch of resolve_async: one group node for all requested packages."""
+    entries: list[Requirement] = []
+    warnings: list[str] = []
+
+    if spec is not None:
+        if isinstance(spec, Requirement):
+            entries.append(spec)
+        else:
+            text = os.fspath(spec)
+            if parse_wheel_spec(text) is not None or parse_source_spec(text) is not None:
+                raise ResolutionError(
+                    f"{text!r} is a wheel or source path and cannot be combined with a requirements file; "
+                    "resolve it on its own"
+                )
+            try:
+                entries.append(Requirement(text))
+            except InvalidRequirement as exc:
+                raise ResolutionError(f"Invalid requirement {text!r}: {exc}") from exc
+
+    for path in files:
+        parsed = parse_requirements_file(path)
+        entries.extend(parsed.requirements)
+        warnings.extend(parsed.warnings)
+    if not entries:
+        raise ResolutionError(f"no requirements found in {', '.join(files)}")
+
+    label = ("stdin" if files[0] == "-" else files[0]) if spec is None and len(files) == 1 else "requirements"
+    async with PyPIClient(proxy=proxy, use_cache=use_cache) as client:
+        resolver = DependencyResolver(
+            client          = client,
+            all_extras      = all_extras,
+            all_extras_deep = all_extras_deep,
+            extras_filter   = extras_filter,
+            no_deps         = no_deps,
+            skip            = rules,
+            progress        = progress,
+        )
+        group = await resolver.resolve_requirements(entries, label)
+    return Resolution(root=group, conflicts=resolver.conflicts, warnings=warnings + resolver.warnings)
+
+
 def _require_no_running_loop(name: str) -> None:
     try:
         asyncio.get_running_loop()
@@ -143,7 +219,7 @@ def _require_no_running_loop(name: str) -> None:
     )
 
 
-def resolve(spec: str | os.PathLike[str] | Requirement, **kwargs) -> Resolution:
+def resolve(spec: str | os.PathLike[str] | Requirement | None = None, **kwargs) -> Resolution:
     """
     Synchronous wrapper around :func:`resolve_async` (same arguments).
 
@@ -182,6 +258,7 @@ class PipSize:
         skip_installed: bool                = False,
         skip_files:     Iterable[str]       = (),
         installed_from: str | None          = None,
+        requirements:   Iterable[str]       = (),
     ) -> None:
         self.no_deps        = no_deps
         self.all_extras     = all_extras
@@ -196,13 +273,14 @@ class PipSize:
         self.skip_installed = skip_installed
         self.skip_files     = list(skip_files)
         self.installed_from = installed_from
+        self.requirements   = _as_paths(requirements)
 
-    def run(self, package_spec: str) -> bool:
-        """Run synchronously. Returns True if the package was resolved."""
+    def run(self, package_spec: str | None = None) -> bool:
+        """Run synchronously. Returns True if everything was resolved."""
         _require_no_running_loop("PipSize.run")
         return asyncio.run(self.run_async(package_spec))
 
-    async def run_async(self, package_spec: str) -> bool:
+    async def run_async(self, package_spec: str | None = None) -> bool:
         machine = self.quiet or self.as_json          # stdout must stay clean
         printer = Printer(as_bytes=self.as_bytes)
 
@@ -220,6 +298,7 @@ class PipSize:
                 skip_installed = self.skip_installed,
                 skip_files     = self.skip_files,
                 installed_from = self.installed_from,
+                requirements   = self.requirements,
                 use_cache      = self.use_cache,
                 proxy          = self.proxy,
             )
@@ -238,9 +317,12 @@ class PipSize:
             printer.print_tree(res)
         return True
 
-    def _log_header(self, package_spec: str) -> None:
+    def _log_header(self, package_spec: str | None) -> None:
         """The opening lines of the ``-v`` trace."""
-        log.info("Resolving '%s'", package_spec)
+        if package_spec is not None:
+            log.info("Resolving '%s'", package_spec)
+        if self.requirements:
+            log.info("Resolving requirements from %s", ", ".join(self.requirements))
         if not self.use_cache:
             log.info("Cache disabled")
         if self.all_extras_deep:

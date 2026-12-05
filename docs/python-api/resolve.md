@@ -1,7 +1,7 @@
 # resolve()
 
 ```text
-resolve(spec, *, no_deps=False, all_extras=False, all_extras_deep=False, extras=None,
+resolve(spec=None, *, requirements=(), no_deps=False, all_extras=False, all_extras_deep=False, extras=None,
         skip=(), skip_installed=False, skip_files=(), installed_from=None, skip_rules=None,
         use_cache=True, proxy=None, progress=None) -> Resolution
 
@@ -19,6 +19,21 @@ Nothing is printed unless you pass `progress`.
 | A `packaging.requirements.Requirement` | `Requirement("requests[socks]")` |
 | A path to a local wheel (`str` or `os.PathLike`), optionally with extras | `"./dist/mypkg-1.0-py3-none-any.whl"`, `"./dist/mypkg-1.0-py3-none-any.whl[server]"` |
 | A source to build a wheel from first: a project directory, an sdist archive, a VCS URL or a direct reference | `"./my-project"`, `"git+https://github.com/owner/repo"`, `"mypkg[x] @ git+https://..."`. See [Directories, git URLs and archives](../guide/source-builds.md). |
+
+### Requirements files
+
+`requirements` takes one path or a list of paths (`"-"` reads stdin) and resolves every listed
+package together, like `pip install -r`. `spec` is then optional, and can still be given if it is a
+plain requirement. The result's root is a **group node** (`root.group` is true) named after the file,
+with the requested packages as its dependencies; a package needed by several of them is counted
+once. If any requested package cannot be resolved, `ResolutionError` lists all of them.
+Unsupported lines (direct URLs, local paths, `-e`) are skipped and reported in `Resolution.warnings`.
+
+```python
+res = pip_size.resolve(requirements="requirements.txt", skip_installed=True)
+res.total_size                       # one number for the whole project
+[d.name for d in res.root.dependencies]
+```
 
 ## Options
 
@@ -43,7 +58,7 @@ All options are keyword-only.
 
 **Returns** a [`Resolution`](results.md#resolution).
 
-**Raises** a subclass of [`PipSizeError`](errors.md) when the root package cannot be resolved. A
+**Raises** a subclass of [`PipSizeError`](errors.md) when the root package (or, with `requirements`, any requested package) cannot be resolved. A
 failure on a dependency is not an exception: the rest of the tree is returned and the problem is
 added to `Resolution.warnings`.
 

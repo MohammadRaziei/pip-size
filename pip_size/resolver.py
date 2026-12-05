@@ -40,6 +40,7 @@ class _WorkItem:
     parent:    PackageInfo | None
     depth:     int
     local:     LocalWheel | None = None
+    requested: bool              = False   # asked for directly (not pulled in as a dependency)
 
 
 _SKIP = object()   # sentinel: marker not satisfied, exclude this dep
@@ -77,6 +78,7 @@ class DependencyResolver:
         self._resolved: dict[str, PackageInfo] = {}
         self._requirements: dict[str, list[tuple[str, str | None]]] = defaultdict(list)
         self._root_error: str | None = None
+        self._request_errors: list[str] = []
         self.conflicts: list[Conflict] = []
         self.warnings:  list[str]      = []
 
@@ -91,8 +93,39 @@ class DependencyResolver:
             via_extra = None,
             parent    = None,
             depth     = 0,
+            requested = True,
         )
         return await self._run(root)
+
+    async def resolve_requirements(self, requirements: list[Requirement], label: str) -> PackageInfo:
+        """
+        Resolve several requested packages together, as one ``pip install`` would. Returns a synthetic
+        group node (named *label*, zero size) whose dependencies are the requested packages. A package
+        needed by several of them appears once and is counted once.
+
+        Raises ResolutionError if any requested package cannot be resolved.
+        """
+        group = PackageInfo(name=label, version="", size=0, filename="", group=True)
+        items: list[_WorkItem] = []
+        for req in requirements:
+            if req.marker and "extra" not in str(req.marker) and not req.marker.evaluate(self._ENV):
+                log.debug("skip  %s  (marker not satisfied: %s)", req.name, req.marker)
+                continue
+            items.append(_WorkItem(
+                name      = req.name,
+                spec      = str(req.specifier),
+                extras    = self._root_extras(req.extras),
+                via_extra = None,
+                parent    = group,
+                depth     = 1,
+                requested = True,
+            ))
+        await self._expand(items)
+        group.dependencies.sort(key=lambda d: d.name.lower())
+        if self._request_errors:
+            listing = "\n".join(f"  - {line}" for line in self._request_errors)
+            raise ResolutionError(f"Could not resolve {len(self._request_errors)} requested package(s):\n{listing}")
+        return group
 
     async def resolve_wheel(self, wheel: LocalWheel, extras: set[str] | None = None) -> PackageInfo:
         """Resolve a local wheel: its size and METADATA come from disk, its dependencies from PyPI."""
@@ -104,6 +137,7 @@ class DependencyResolver:
             parent    = None,
             depth     = 0,
             local     = wheel,
+            requested = True,
         )
         return await self._run(root)
 
@@ -115,8 +149,8 @@ class DependencyResolver:
         merged = set(explicit or ()) | set(self._extras_filter or ())
         return merged or None
 
-    async def _run(self, root: _WorkItem) -> PackageInfo:
-        layer: list[_WorkItem] = [root]
+    async def _expand(self, layer: list[_WorkItem]) -> None:
+        """Resolve *layer* and everything below it, one concurrent BFS layer at a time."""
         while layer:
             results = await asyncio.gather(*[self._process(item) for item in layer])
             layer   = [item for next_layer in results for item in next_layer]
@@ -124,6 +158,9 @@ class DependencyResolver:
         self._check_conflicts()
         for node in (p for p in self._resolved.values()):
             node.dependencies.sort(key=lambda d: d.name.lower())   # completion order is random; keep output stable
+
+    async def _run(self, root: _WorkItem) -> PackageInfo:
+        await self._expand([root])
         pkg = self._resolved.get(canonicalize_name(root.name))
         if pkg is None:
             raise ResolutionError(f"Could not resolve {root.name!r}: {self._root_error or 'unknown error'}")
@@ -209,8 +246,9 @@ class DependencyResolver:
 
     def _fail(self, item: _WorkItem, reason: str) -> None:
         indent = "  " * item.depth
-        if item.depth == 0:
+        if item.requested:
             self._root_error = reason
+            self._request_errors.append(f"{item.name}: {reason}")
         else:
             self.warnings.append(f"{item.name}: {reason}")
         self._say(f"{indent}  ✗ {item.name}  (error: {reason})", trace=f"{item.name}: error: {reason}")
@@ -283,7 +321,7 @@ class DependencyResolver:
                 log.debug("could not parse requirement %r: %s", req_str, exc)
                 continue
 
-            triggered_by = self._evaluate_marker(req, active_extras, item.depth)
+            triggered_by = self._evaluate_marker(req, active_extras, 0 if item.requested else item.depth)
             if triggered_by is _SKIP:
                 continue
             via_extra = triggered_by if isinstance(triggered_by, str) else None

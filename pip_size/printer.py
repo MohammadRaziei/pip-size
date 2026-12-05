@@ -19,7 +19,8 @@ class Printer:
 
     def print_tree(self, res: Resolution) -> None:
         root = res.root
-        print(f"\n  {root.name}=={root.version}  {self._size_str(root)}{self._tags(root)}")
+        title = root.name if root.group else f"{root.name}=={root.version}"
+        print(f"\n  {title}  {self._size_str(root)}{self._tags(root)}")
         for i, dep in enumerate(root.dependencies):
             self._print_node(dep, prefix="  ", is_last=(i == len(root.dependencies) - 1))
         self._print_summary(res)
@@ -77,6 +78,8 @@ class Printer:
 
     def _size_str(self, pkg: PackageInfo) -> str:
         """Own size, plus total in parentheses for non-leaf nodes (skipped packages excluded)."""
+        if pkg.group:
+            return f"(total: {self._fmt(pkg.total_size())})"
         own = self._fmt(pkg.size)
         if not pkg.dependencies:
             return own
@@ -101,6 +104,8 @@ class Printer:
             result["local"] = True
         if pkg.built_from:
             result["built_from"] = pkg.built_from
+        if pkg.group:
+            result["group"] = True
         if pkg.dependencies:
             result["dependencies"] = [self._to_dict(d) for d in pkg.dependencies]
         return result

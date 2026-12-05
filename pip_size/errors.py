@@ -21,3 +21,7 @@ class BuildError(PipSizeError):
 
 class SkipSourceError(PipSizeError):
     """A skip source (freeze file, interpreter) could not be read."""
+
+
+class RequirementsFileError(PipSizeError):
+    """A requirements file is missing, unreadable or contains an invalid requirement."""

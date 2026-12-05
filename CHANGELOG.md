@@ -6,6 +6,11 @@ public API between minor releases.
 
 ## [Unreleased]
 
+### Added
+
+- **`-r` / `--requirement FILE` sizes a whole requirements file.** All listed packages are resolved together into one tree whose top node is the file, with a combined total in which shared dependencies are counted once. Repeatable, `-` reads stdin, and it can be combined with a package (`pip-size flask -r requirements.txt`). Every existing option (`--skip`, `--skip-installed`, `--no-deps`, extras, `--json`, `--quiet`) applies to the whole file. Supports comments, `\` continuation, `-r` includes, `--hash`, and environment markers; direct URLs, local paths, `-e`, `-c` and index options are skipped and reported as warnings. If a listed package cannot be resolved, pip-size lists the failing ones and exits with status 1 instead of printing a wrong total.
+- **`resolve(requirements=...)`, `PipSize(requirements=...)` and `RequirementsFileError`.** The result's root is a group node (`PackageInfo.group`, `"group": true` in JSON) that is not counted as a package in `Resolution.packages`.
+
 ## [0.6.0] - 2026-12-04
 
 ### Added

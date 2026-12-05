@@ -48,6 +48,14 @@ def main() -> None:
         help='a requirement ("requests", "requests==2.31.0", "requests[security]") '
              'or the path to a local .whl file (optionally "x.whl[extra]"), or a source to build a wheel from first: a project directory, an sdist archive, or a VCS URL ("git+https://...")',
     )
+    parser.add_argument(
+        "-r", "--requirement",
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="Size a whole requirements file, like pip install -r (repeatable; '-' reads stdin). "
+             "Shared dependencies are counted once. Can be combined with a package.",
+    )
     parser.add_argument("--version", action="version", version=f"pip-size {__version__}")
     parser.add_argument(
         "--no-deps",
@@ -177,8 +185,8 @@ def main() -> None:
         print(f"🗑  Cache cleared — {removed} file(s) removed.  ({Cache.directory()})")
         sys.exit(0)
 
-    if not args.package:
-        parser.error("the following arguments are required: package")
+    if not args.package and not args.requirement:
+        parser.error("a package or -r/--requirement FILE is required")
 
     try:
         extras_filter = None
@@ -199,6 +207,7 @@ def main() -> None:
             skip_installed= args.skip_installed,
             skip_files    = args.skip_file,
             installed_from= args.installed_from,
+            requirements  = args.requirement,
         ).run(args.package)
         if not ok:
             sys.exit(1)

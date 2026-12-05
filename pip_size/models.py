@@ -20,6 +20,7 @@ class PackageInfo:
     skipped:      str | None = None   # reason, if excluded from the total
     local:        bool       = False  # True for a wheel read from disk
     built_from:   str | None = None   # the source it was built from, if it was built
+    group:        bool       = False  # synthetic node holding the packages of a requirements file; not a package
     dependencies: list[PackageInfo] = field(default_factory=list)
 
     def total_size(self, include_skipped: bool = False) -> int:
@@ -55,6 +56,8 @@ class PackageInfo:
             out["local"] = True
         if self.built_from:
             out["built_from"] = self.built_from
+        if self.group:
+            out["group"] = True
         if self.dependencies:
             out["dependencies"] = [d.to_dict() for d in self.dependencies]
         return out
@@ -88,7 +91,7 @@ class Resolution:
     @property
     def packages(self) -> list[PackageInfo]:
         """Every package in the tree (root first), skipped ones included."""
-        return list(self.root.walk())
+        return [p for p in self.root.walk() if not p.group]
 
     @property
     def skipped(self) -> list[PackageInfo]:
