@@ -26,6 +26,37 @@ class Printer:
         self._print_summary(res)
         print()
 
+    def print_list(self, res: Resolution, sort: str | None = None, top: int | None = None) -> None:
+        """
+        One line per package, like ``ls -l``: own size, then the path through the tree
+        (``requests / urllib3==2.8.0``). *sort* is ``tree`` (default), ``size`` (largest first) or
+        ``name``; *top* keeps only the N first rows, and implies ``size`` unless *sort* is given.
+        """
+        sort = sort or ("size" if top is not None else "tree")
+        rows = list(self._rows(res.root, ()))
+        if sort == "size":
+            rows.sort(key=lambda row: -row[0].size)                 # stable: ties keep tree order
+        elif sort == "name":
+            rows.sort(key=lambda row: row[0].name.lower())
+        shown = rows if top is None else rows[:top]
+
+        width = max((len(self._fmt(pkg.size)) for pkg, _ in shown), default=0)
+        print(f"total {self._fmt(res.total_size)}")
+        for pkg, ancestors in shown:
+            path = " / ".join((*ancestors, f"{pkg.name}=={pkg.version}"))
+            print(f"  {self._fmt(pkg.size):>{width}}  {path}{self._tags(pkg)}")
+        if len(shown) < len(rows):
+            print(f"  ... {len(rows) - len(shown)} more package(s) not shown")
+        self._print_summary(res)
+
+    def _rows(self, pkg: PackageInfo, ancestors: tuple[str, ...]):
+        """Depth-first (package, names of the packages above it); a requirements-file group is not a row."""
+        if not pkg.group:
+            yield pkg, ancestors
+            ancestors = (*ancestors, pkg.name)
+        for dep in pkg.dependencies:
+            yield from self._rows(dep, ancestors)
+
     def print_quiet(self, res: Resolution) -> None:
         print(self._fmt(res.total_size))
 

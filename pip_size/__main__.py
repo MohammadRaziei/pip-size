@@ -30,6 +30,7 @@ import logging
 import argparse
 
 from . import Cache, PipSize, trace
+from .api import FORMATS
 from .__about__ import __version__
 
 log = logging.getLogger("pip_size")
@@ -37,6 +38,16 @@ log = logging.getLogger("pip_size")
 # ─────────────────────────────────────────────────────────────────────
 # CLI
 # ─────────────────────────────────────────────────────────────────────
+
+def _positive_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a positive integer")
+    return value
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -144,19 +155,26 @@ def main() -> None:
         help=f"Delete all cached PyPI responses and exit.  (cache dir: {Cache.directory()})",
     )
     parser.add_argument(
-        "--quiet",
-        action="store_true",
-        help="Print only the total size and nothing else.",
-    )
-    parser.add_argument(
         "--bytes",
         action="store_true",
         help="Report all sizes in raw bytes instead of human-readable units.",
     )
     parser.add_argument(
-        "--json",
-        action="store_true",
-        help="Output the full dependency tree as JSON.",
+        "--format",
+        choices=FORMATS,
+        help="What to print: tree (default), list (one line per package, like ls -l: own size, then the "
+             "path 'requests / urllib3==2.8.0'), json (the full tree) or total (only the total size).",
+    )
+    parser.add_argument(
+        "--sort",
+        choices=("tree", "size", "name"),
+        help="Order of the list format: tree (default), size (largest first) or name. Implies --format list.",
+    )
+    parser.add_argument(
+        "--top",
+        type=_positive_int,
+        metavar="N",
+        help="Show only the N largest packages of the list format (implies --format list and --sort size).",
     )
 
     parser.add_argument(
@@ -185,6 +203,11 @@ def main() -> None:
         print(f"🗑  Cache cleared — {removed} file(s) removed.  ({Cache.directory()})")
         sys.exit(0)
 
+    fmt = args.format
+    if (args.sort or args.top) and fmt not in (None, "list"):
+        parser.error(f"--sort and --top only apply to the list format, not {fmt}")
+    if fmt is None and (args.sort or args.top):
+        fmt = "list"
     if not args.package and not args.requirement:
         parser.error("a package or -r/--requirement FILE is required")
 
@@ -200,9 +223,10 @@ def main() -> None:
             extras_filter = extras_filter,
             use_cache     = not args.no_cache,
             proxy         = args.proxy,
-            quiet         = args.quiet,
+            format        = fmt or "tree",
+            sort          = args.sort,
+            top           = args.top,
             as_bytes      = args.bytes,
-            as_json       = args.json,
             skip          = args.skip,
             skip_installed= args.skip_installed,
             skip_files    = args.skip_file,

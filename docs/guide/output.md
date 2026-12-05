@@ -1,11 +1,13 @@
 # Output formats
 
-| Flag | Output on stdout |
+`--format` chooses what is printed:
+
+| `--format` | Output on stdout |
 | --- | --- |
-| *(none)* | The tree. Meant for people. |
-| `--quiet` | The total size, one line. |
-| `--quiet --bytes` | The total size in bytes, one line. |
-| `--json` | One JSON document. Nothing else. |
+| `tree` (default) | The tree. Meant for people. |
+| `list` | A list, one line per package, like `ls -l`. |
+| `total` | The total size, one line. With `--bytes`, in bytes. |
+| `json` | One JSON document. Nothing else. |
 
 stdout only ever holds the result, so it can be piped straight into another program. Errors and the
 `-v` trace (`* Selected ...` lines, like `curl -v`) go to stderr.
@@ -48,19 +50,45 @@ followed by a conflict notice (illustrative names):
 A dependency that could not be resolved is listed under `⚠ Warnings`. Neither case changes the
 exit status. See [Limitations](../concepts/limitations.md).
 
-## `--quiet` and `--bytes`
+## The list (`--format list`) {#list}
+
+The tree answers "what depends on what"; the list answers "what is big". `--format list` prints one line per
+package: its own size, then the path from the package you asked for down to it.
+
+```text
+$ pip-size flask --format list
+total 625.8 KB
+  101.0 KB  flask==3.1.3
+    8.3 KB  flask / blinker==1.9.0
+  123.2 KB  flask / click==8.5.1
+  131.7 KB  flask / jinja2==3.1.6
+   22.4 KB  flask / markupsafe==3.0.4
+  223.3 KB  flask / werkzeug==3.1.9
+```
+
+`total` is the download total, as in `ls -l`. With `-r`, the file itself is not a row: the listed
+packages start the paths. The same tags as in the tree follow a row, and the conflicts and warnings
+summary follows the list.
+
+`--sort size` puts the largest first, `--sort name` sorts by package name, and `--sort tree` (the
+default) keeps dependency-tree order. `--top N` keeps the `N` largest and says how many were left
+out; it implies `--format list --sort size`, so `pip-size -r requirements.txt --top 10` shows what weighs the
+most. `--sort` and `--top` also imply `--format list`. They only apply to the list: with `--format json` or
+`--format total`, which always print the whole result, they are an error.
+
+## `--format total` and `--bytes`
 
 ```bash
-pip-size requests --quiet            # 655.3 KB
-pip-size requests --quiet --bytes    # 671058
+pip-size requests --format total            # 655.3 KB
+pip-size requests --format total --bytes    # 671058
 ```
 
 The total never includes [skipped](skipping.md) packages.
 
-## JSON (`--json`) {#json}
+## JSON (`--format json`) {#json}
 
 ```bash
-pip-size idna --json
+pip-size idna --format json
 ```
 
 ```json
@@ -104,6 +132,6 @@ pip-size idna --json
 ### Using it from a shell
 
 ```bash
-pip-size requests --json | python -c "import sys, json; print(json.load(sys.stdin)['total_size_bytes'])"
-pip-size requests --json | jq '.total_size_bytes'          # if you have jq
+pip-size requests --format json | python -c "import sys, json; print(json.load(sys.stdin)['total_size_bytes'])"
+pip-size requests --format json | jq '.total_size_bytes'          # if you have jq
 ```

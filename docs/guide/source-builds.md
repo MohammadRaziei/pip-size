@@ -34,7 +34,7 @@ pip-size ./mypkg --skip idna
 ```
 
 The root is tagged `[built from source]`. Every other option works as usual: `--no-deps`,
-`--extras`, [`--skip`](skipping.md), `--json` and the rest.
+`--extras`, [`--skip`](skipping.md), `--format json` and the rest.
 
 ## How the spec is recognised
 

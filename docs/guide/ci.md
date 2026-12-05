@@ -1,6 +1,6 @@
 # Use in CI
 
-`pip-size` is built to be scripted: `--quiet --bytes` prints one integer, `--json` prints only
+`pip-size` is built to be scripted: `--format total --bytes` prints one integer, `--format json` prints only
 JSON, and the exit status tells you whether the package could be resolved.
 
 ## Fail a build when an install gets too big
@@ -22,7 +22,7 @@ jobs:
       - run: python -m build --wheel
       - name: Check the install size
         run: |
-          size=$(pip-size dist/*.whl --quiet --bytes --skip-installed)
+          size=$(pip-size dist/*.whl --format total --bytes --skip-installed)
           echo "install size: $size bytes"
           test "$size" -lt 5000000
 ```
@@ -35,7 +35,7 @@ jobs:
 
 ```yaml
       - name: Size report
-        run: pip-size dist/*.whl --json > size.json
+        run: pip-size dist/*.whl --format json > size.json
       - uses: actions/upload-artifact@v4
         with:
           name: size-report
@@ -48,7 +48,7 @@ jobs:
       - name: Freeze the base image
         run: docker run --rm my-base-image pip freeze > base-freeze.txt
       - name: Size the new dependency
-        run: pip-size mypkg --skip-file base-freeze.txt --quiet --bytes
+        run: pip-size mypkg --skip-file base-freeze.txt --format total --bytes
 ```
 
 ## Tips

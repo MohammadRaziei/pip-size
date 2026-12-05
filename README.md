@@ -48,9 +48,10 @@ release costs your users before anyone installs it.
 - **Picks files the way pip does.** Wheel tags of the running interpreter, `requires-python`, environment markers and extras are honoured; yanked files are ignored.
 - **A Python library, not just a CLI.** `import pip_size` and call `pip_size.resolve()` (or `await pip_size.resolve_async()`): you get a typed result object and nothing is printed.
 - **Works on what you are about to ship.** Point it at a `.whl` (size and `METADATA` are read from the file), or at a project directory or `git+https://` URL, which is built into a wheel first.
+- **A list, not just a tree.** `--format list` prints one line per package like `ls -l`; `--top 10` shows what weighs the most.
 - **A whole project at once.** `pip-size -r requirements.txt` resolves every listed package together into one tree; shared dependencies are counted once.
 - **Skip what is already there.** Keep numpy, torch or anything installed in the tree with its size, but leave it out of the total.
-- **Made for scripts and CI.** `--quiet --bytes` prints one number, `--json` prints only JSON, and an unresolvable package exits with status 1.
+- **Made for scripts and CI.** `--format total --bytes` prints one number, `--format json` prints only JSON, and an unresolvable package exits with status 1.
 
 ## Installation
 
@@ -68,9 +69,10 @@ pip-size requests                      # full dependency tree
 pip-size requests --no-deps            # the package alone
 pip-size "requests==2.31.0"            # a specific version
 pip-size "requests[socks]"             # with an extra, like pip
-pip-size requests --quiet --bytes      # just the number: 671058
-pip-size requests --json               # the tree as JSON
+pip-size requests --format total --bytes  # just the number: 671058
+pip-size requests --format json       # the tree as JSON
 pip-size -r requirements.txt           # a whole requirements file, one tree
+pip-size -r requirements.txt --top 10  # the ten heaviest packages, one line each
 pip-size ./dist/mypkg-1.0-py3-none-any.whl     # a wheel you just built
 pip-size fastapi --skip-installed      # do not count what is already installed
 ```

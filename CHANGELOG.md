@@ -6,6 +6,15 @@ public API between minor releases.
 
 ## [Unreleased]
 
+### Added
+
+- **`--format tree|list|json|total` chooses what is printed.** `tree` is the default. `list` prints one line per package, like `ls -l`: the package's own size and its path through the tree (`requests / urllib3==2.8.0`), under a `total` line. `json` and `total` are what `--json` and `--quiet` used to print. `PipSize(format=...)` takes the same names.
+- **`--sort tree|size|name` and `--top N` for the list.** `--top N` keeps the `N` largest packages and says how many were left out; both imply `--format list`, and `--top` implies `--sort size`. With any other format they are an error.
+
+### Removed
+
+- **`--json` and `--quiet` are gone; use `--format json` and `--format total`.** `--quiet` suggested that it silenced something, when it prints only the total size, so the output choice now lives in one option. The CLI rejects the old flags with `unrecognized arguments`. The `as_json` and `quiet` arguments of `PipSize` still work.
+
 ## [0.7.0] - 2026-12-05
 
 ### Added

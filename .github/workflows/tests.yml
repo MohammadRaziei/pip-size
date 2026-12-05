@@ -59,8 +59,8 @@ jobs:
       - name: Install wheel
         run: pip install --find-links ./dist/ pip-size
       - name: Smoke test against PyPI
-        run: pip-size "requests" --no-deps --json | python -m json.tool
+        run: pip-size "requests" --no-deps --format json | python -m json.tool
       - name: Smoke test with the local wheel and --skip-installed
         run: |
-          pip-size ./dist/pip_size-*.whl --json | python -m json.tool
-          pip-size ./dist/pip_size-*.whl --skip-installed --quiet --bytes
+          pip-size ./dist/pip_size-*.whl --format json | python -m json.tool
+          pip-size ./dist/pip_size-*.whl --skip-installed --format total --bytes

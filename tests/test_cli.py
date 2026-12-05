@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import sys
 
 import pytest
@@ -30,21 +31,21 @@ def test_missing_package_is_usage_error(monkeypatch):
 
 
 def test_unknown_package_exits_nonzero(monkeypatch):
-    assert run_cli(monkeypatch, "does-not-exist", "--quiet") == 1
+    assert run_cli(monkeypatch, "does-not-exist", "--format", "total") == 1
 
 
 def test_success_does_not_exit(monkeypatch, capsys):
-    ok_cli(monkeypatch, "root", "--json")
+    ok_cli(monkeypatch, "root", "--format", "json")
     assert json.loads(capsys.readouterr().out)["name"] == "root"
 
 
 def test_skip_option_repeatable_and_comma_separated(monkeypatch, capsys):
-    ok_cli(monkeypatch, "root", "--skip", "child", "--skip", "leaf", "--quiet", "--bytes")
+    ok_cli(monkeypatch, "root", "--skip", "child", "--skip", "leaf", "--format", "total", "--bytes")
     assert capsys.readouterr().out.strip() == "1000"
 
 
 def test_skip_json_reports_skipped(monkeypatch, capsys):
-    ok_cli(monkeypatch, "root", "--skip", "child", "--json")
+    ok_cli(monkeypatch, "root", "--skip", "child", "--format", "json")
     data = json.loads(capsys.readouterr().out)
     assert data["skipped_size_bytes"] == 200 and data["skipped_count"] == 1
     assert data["total_size_bytes"] == 1000
@@ -53,13 +54,13 @@ def test_skip_json_reports_skipped(monkeypatch, capsys):
 
 def test_skip_file_from_stdin(monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", io.StringIO("child==1.5\nleaf==0.1\n"))
-    ok_cli(monkeypatch, "root", "--skip-file", "-", "--quiet", "--bytes")
+    ok_cli(monkeypatch, "root", "--skip-file", "-", "--format", "total", "--bytes")
     assert capsys.readouterr().out.strip() == "1000"
 
 
 def test_skip_installed_flag(monkeypatch, capsys):
     monkeypatch.setattr("pip_size.skip.installed_packages", lambda python=None: {"child": "1.5"})
-    ok_cli(monkeypatch, "root", "--skip-installed", "--quiet", "--bytes")
+    ok_cli(monkeypatch, "root", "--skip-installed", "--format", "total", "--bytes")
     assert capsys.readouterr().out.strip() == "1000"
 
 
@@ -71,7 +72,7 @@ def test_installed_from_implies_skip_installed(monkeypatch, capsys):
         return {"child": "1.5"}
 
     monkeypatch.setattr("pip_size.skip.installed_packages", fake)
-    ok_cli(monkeypatch, "root", "--installed-from", "/opt/venv/bin/python", "--quiet", "--bytes")
+    ok_cli(monkeypatch, "root", "--installed-from", "/opt/venv/bin/python", "--format", "total", "--bytes")
     assert seen == ["/opt/venv/bin/python"] and capsys.readouterr().out.strip() == "1000"
 
 
@@ -82,7 +83,7 @@ def test_bad_skip_file_is_a_clean_error(monkeypatch, capsys, tmp_path):
 
 def test_local_wheel_via_cli(monkeypatch, capsys, make_wheel):
     path = make_wheel(requires=["child>=1"])
-    ok_cli(monkeypatch, str(path), "--quiet", "--bytes")
+    ok_cli(monkeypatch, str(path), "--format", "total", "--bytes")
     assert capsys.readouterr().out.strip() == str(path.stat().st_size + 250)
 
 
@@ -94,9 +95,9 @@ def test_bad_wheel_is_a_clean_error(monkeypatch, capsys, tmp_path):
 
 
 def test_all_extras_flags(monkeypatch, capsys):
-    ok_cli(monkeypatch, "root", "-a", "--quiet", "--bytes")
+    ok_cli(monkeypatch, "root", "-a", "--format", "total", "--bytes")
     assert capsys.readouterr().out.strip() == "1260"
-    ok_cli(monkeypatch, "root", "--all-extras-deep", "--quiet", "--bytes")
+    ok_cli(monkeypatch, "root", "--all-extras-deep", "--format", "total", "--bytes")
     assert capsys.readouterr().out.strip() == "1267"
 
 
@@ -141,25 +142,25 @@ def test_verbose_traces_on_stderr_in_curl_style(monkeypatch, capsys, clean_trace
 
 
 def test_verbose_keeps_machine_output_clean(monkeypatch, capsys, clean_trace_logger):
-    ok_cli(monkeypatch, "root", "-v", "--quiet", "--bytes")
+    ok_cli(monkeypatch, "root", "-v", "--format", "total", "--bytes")
     out, err = capsys.readouterr()
     assert out.strip() == "1250"
     assert err.startswith("* Resolving 'root'")
 
 
 def test_double_verbose_adds_debug_lines(monkeypatch, capsys, clean_trace_logger):
-    ok_cli(monkeypatch, "root", "-v", "--quiet")
+    ok_cli(monkeypatch, "root", "-v", "--format", "total")
     single = capsys.readouterr().err.splitlines()
-    ok_cli(monkeypatch, "root", "-vv", "--quiet")
+    ok_cli(monkeypatch, "root", "-vv", "--format", "total")
     double = capsys.readouterr().err.splitlines()
     assert len(double) > len(single)
     assert all(line.startswith("* ") for line in double)
 
 
 def test_extra_verbose_is_an_alias_of_vv(monkeypatch, capsys, clean_trace_logger):
-    ok_cli(monkeypatch, "root", "-vv", "--quiet")
+    ok_cli(monkeypatch, "root", "-vv", "--format", "total")
     double = capsys.readouterr().err
-    ok_cli(monkeypatch, "root", "--extra-verbose", "--quiet")
+    ok_cli(monkeypatch, "root", "--extra-verbose", "--format", "total")
     assert capsys.readouterr().err == double
 
 
@@ -185,14 +186,14 @@ def test_curl_formatter_styles():
 def test_requirement_file_option(monkeypatch, capsys, tmp_path):
     reqs = tmp_path / "requirements.txt"
     reqs.write_text("root==2.0\nleaf\n")
-    ok_cli(monkeypatch, "-r", str(reqs), "--quiet", "--bytes")
+    ok_cli(monkeypatch, "-r", str(reqs), "--format", "total", "--bytes")
     assert capsys.readouterr().out.strip() == "1250"
 
 
 def test_requirement_file_with_a_package(monkeypatch, capsys, tmp_path):
     reqs = tmp_path / "requirements.txt"
     reqs.write_text("child\n")
-    ok_cli(monkeypatch, "shared==1.0", "--requirement", str(reqs), "--quiet", "--bytes")
+    ok_cli(monkeypatch, "shared==1.0", "--requirement", str(reqs), "--format", "total", "--bytes")
     assert capsys.readouterr().out.strip() == str(200 + 50 + 40)
 
 
@@ -203,3 +204,101 @@ def test_requirement_file_errors_exit_nonzero(monkeypatch, capsys, tmp_path):
     bad.write_text("leaf\nno-such-package\n")
     assert run_cli(monkeypatch, "-r", str(bad)) == 1
     assert "no-such-package" in capsys.readouterr().err
+
+
+# ---- --format list, --sort, --top: one line per package -----------------------------------
+
+def _list_rows(out):
+    lines = out.splitlines()
+    return lines[0], [line.split(None, 1) for line in lines[1:] if line.strip()]
+
+
+def test_list_has_a_total_and_one_row_per_package_with_its_path(monkeypatch, capsys):
+    ok_cli(monkeypatch, "root", "--format", "list", "--bytes")
+    total, rows = _list_rows(capsys.readouterr().out)
+    assert total == "total 1250"
+    paths = [path for _, path in rows]
+    assert paths[0] == "root==2.0"
+    assert paths[1] == "root / child==1.5"
+    assert re.fullmatch(r"root / child / leaf==\S+", paths[2])
+    assert [size for size, _ in rows] == ["1000", "200", "50"]
+
+
+def test_list_aligns_the_size_column(monkeypatch, capsys):
+    ok_cli(monkeypatch, "root", "--format", "list")
+    rows = capsys.readouterr().out.splitlines()[1:]
+    starts = {re.match(r"\s*[\d.]+ \w+  ", line).end() for line in rows}
+    assert len(starts) == 1                                            # the path starts in one column
+    assert rows[0].startswith("  1000.0 B  ") and rows[1].startswith("   200.0 B  ")
+
+
+def test_list_leaves_out_the_requirements_file_group(monkeypatch, capsys, tmp_path):
+    reqs = tmp_path / "requirements.txt"
+    reqs.write_text("root==2.0\nleaf\n")
+    ok_cli(monkeypatch, "-r", str(reqs), "--format", "list", "--bytes")
+    out = capsys.readouterr().out
+    assert "requirements.txt" not in out
+    assert out.splitlines()[0] == "total 1250"
+
+
+def test_sort_size_puts_the_largest_first_and_keeps_the_path(monkeypatch, capsys):
+    ok_cli(monkeypatch, "root", "--sort", "size", "--bytes")           # --sort implies --format list
+    _, rows = _list_rows(capsys.readouterr().out)
+    assert [size for size, _ in rows] == ["1000", "200", "50"]
+    ok_cli(monkeypatch, "root", "--sort", "name", "--bytes")
+    _, rows = _list_rows(capsys.readouterr().out)
+    assert [path.split("==")[0].split(" / ")[-1] for _, path in rows] == ["child", "leaf", "root"]
+
+
+def test_top_keeps_the_n_largest_and_says_what_is_hidden(monkeypatch, capsys):
+    ok_cli(monkeypatch, "root", "--top", "2", "--bytes")               # --top implies the list and --sort size
+    out = capsys.readouterr().out
+    _, rows = _list_rows(out.split("  ... ")[0])
+    assert [size for size, _ in rows] == ["1000", "200"]
+    assert "  ... 1 more package(s) not shown" in out
+
+
+def test_sort_and_top_only_apply_to_the_list(monkeypatch, capsys):
+    for fmt in ("tree", "json", "total"):
+        assert run_cli(monkeypatch, "root", "--format", fmt, "--top", "3") == 2
+        assert f"only apply to the list format, not {fmt}" in capsys.readouterr().err
+    assert run_cli(monkeypatch, "root", "--top", "0") == 2
+
+
+# ---- --format ---------------------------------------------------------------------------------
+
+def test_format_tree_is_the_default(monkeypatch, capsys):
+    ok_cli(monkeypatch, "root")
+    default = capsys.readouterr().out
+    ok_cli(monkeypatch, "root", "--format", "tree")
+    assert capsys.readouterr().out == default
+    assert default.lstrip().startswith("root==2.0")
+
+
+def test_format_total_prints_only_the_number(monkeypatch, capsys):
+    ok_cli(monkeypatch, "root", "--format", "total", "--bytes")
+    assert capsys.readouterr().out.strip() == "1250"
+
+
+def test_format_json_prints_only_json(monkeypatch, capsys):
+    ok_cli(monkeypatch, "root", "--format", "json")
+    assert json.loads(capsys.readouterr().out)["name"] == "root"
+
+
+def test_format_rejects_unknown_names(monkeypatch, capsys):
+    assert run_cli(monkeypatch, "root", "--format", "xml") == 2
+    assert "invalid choice" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("old", ["--json", "--quiet", "--list", "-l", "-R"])
+def test_the_pre_format_flags_are_gone(monkeypatch, capsys, old):
+    assert run_cli(monkeypatch, "root", old) == 2
+    assert "unrecognized arguments" in capsys.readouterr().err
+
+
+def test_python_api_format_argument(capsys):
+    from pip_size import PipSize
+    with pytest.raises(ValueError, match="format must be one of"):
+        PipSize(format="xml")
+    assert PipSize(format="total", as_bytes=True).run("root") is True
+    assert capsys.readouterr().out.strip() == "1250"

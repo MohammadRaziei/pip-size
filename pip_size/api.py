@@ -230,6 +230,9 @@ def resolve(spec: str | os.PathLike[str] | Requirement | None = None, **kwargs) 
     return asyncio.run(resolve_async(spec, **kwargs))
 
 
+FORMATS = ("tree", "list", "json", "total")
+
+
 class PipSize:
     """
     The command-line behaviour as a class: resolve, then print a tree / JSON / a bare number.
@@ -251,9 +254,12 @@ class PipSize:
         extras_filter:  set[str] | None     = None,
         use_cache:      bool                = True,
         proxy:          str | None          = None,
+        format:         str | None          = None,
         quiet:          bool                = False,
         as_bytes:       bool                = False,
         as_json:        bool                = False,
+        sort:           str | None          = None,
+        top:            int | None          = None,
         skip:           str | Iterable[str] = (),
         skip_installed: bool                = False,
         skip_files:     Iterable[str]       = (),
@@ -266,9 +272,15 @@ class PipSize:
         self.extras_filter  = extras_filter
         self.use_cache      = use_cache
         self.proxy          = proxy
-        self.quiet          = quiet
+        if format is None:                                 # the older flags still choose the format
+            format = ("json" if as_json else "total" if quiet
+                      else "list" if (sort is not None or top is not None) else "tree")
+        if format not in FORMATS:
+            raise ValueError(f"format must be one of {', '.join(FORMATS)}, not {format!r}")
+        self.format         = format
         self.as_bytes       = as_bytes
-        self.as_json        = as_json
+        self.sort           = sort
+        self.top            = top
         self.skip           = skip
         self.skip_installed = skip_installed
         self.skip_files     = list(skip_files)
@@ -281,7 +293,7 @@ class PipSize:
         return asyncio.run(self.run_async(package_spec))
 
     async def run_async(self, package_spec: str | None = None) -> bool:
-        machine = self.quiet or self.as_json          # stdout must stay clean
+        machine = self.format in ("json", "total")    # stdout must stay clean
         printer = Printer(as_bytes=self.as_bytes)
 
         self._log_header(package_spec)
@@ -309,10 +321,12 @@ class PipSize:
 
         log.info("Done, total download size %s", Printer.format_size(res.total_size))
 
-        if self.as_json:
+        if self.format == "json":
             printer.print_json(res)
-        elif self.quiet:
+        elif self.format == "total":
             printer.print_quiet(res)
+        elif self.format == "list":
+            printer.print_list(res, sort=self.sort, top=self.top)
         else:
             printer.print_tree(res)
         return True

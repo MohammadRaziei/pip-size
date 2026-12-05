@@ -46,9 +46,10 @@ Skipped packages stay in the tree with their size but are not counted. See
 
 | Option | Meaning |
 | --- | --- |
-| `--quiet` | Print only the total size, and nothing else. |
 | `--bytes` | Report sizes in bytes instead of `KB`, `MB`, and so on. |
-| `--json` | Print the tree as JSON. Only the JSON goes to stdout. |
+| `--format tree\|list\|json\|total` | What to print. `tree` (default) is the dependency tree; `list` is one line per package; `json` is the full tree as one JSON document; `total` is only the total size. See [Output formats](guide/output.md). |
+| `--sort tree\|size\|name` | Order of the list format: dependency-tree order (default), largest first, or by name. Implies `--format list`. |
+| `--top N` | Only the `N` largest packages. Implies `--format list` and `--sort size`; a line says how many were left out. |
 
 See [Output formats](guide/output.md).
 
@@ -86,10 +87,10 @@ warning and the rest of the tree is still printed.
 
 | Stream | Contents |
 | --- | --- |
-| stdout | The result. With `--json` or `--quiet`, nothing else. |
+| stdout | The result. With `--format json` or `--format total`, nothing else. |
 | stderr | Errors, such as `❌ Could not resolve ...`, and the `-v` / `-vv` trace. |
 
-The trace is on stderr, so `-v` can be combined with `--json` or `--quiet` without touching the
+The trace is on stderr, so `-v` can be combined with `--format json` or `--format total` without touching the
 result on stdout:
 
 ```text
@@ -131,7 +132,7 @@ $ pip-size -r requirements.txt
   and also pulled in by another one, appears once in the tree and once in the total, as it would
   in one `pip install`.
 - **Every option still applies.** `--skip`, `--skip-installed`, `--no-deps`, `--all-extras`,
-  `--extras`, `--json`, `--quiet` and the rest work on the whole file; extras options apply to each
+  `--extras`, `--format json`, `--format total` and the rest work on the whole file; extras options apply to each
   listed package.
 - **All packages must resolve.** If any listed package cannot be resolved, nothing is totalled:
   pip-size lists the failing ones and exits with status 1, so the number is never silently wrong.
@@ -144,7 +145,9 @@ $ pip-size -r requirements.txt
 ## Examples
 
 ```bash
-pip-size -r requirements.txt --quiet --bytes   # one number for the whole project
+pip-size -r requirements.txt --format total --bytes   # one number for the whole project
+pip-size -r requirements.txt --top 10          # what weighs the most
+pip-size torch --format list                   # the whole closure, one line per package
 pip-size -r requirements.txt --skip-installed  # only what is still missing
 pip-size flask -r requirements.txt             # a package plus a file, in one tree
 pip freeze | pip-size -r -                     # a requirements file from stdin
@@ -154,17 +157,18 @@ pip-size ./dist/mypkg-*.whl --skip-installed   # the glob must match exactly one
 pip-size ./my-project                          # builds a wheel from the directory first
 pip-size "git+https://github.com/owner/repo"   # ... or from a git URL
 pip freeze | pip-size fastapi --skip-file -    # size against a freeze from stdin
-pip-size fastapi --json | python -m json.tool  # pretty-print the JSON
+pip-size fastapi --format json | python -m json.tool  # pretty-print the JSON
 ```
 
 <details>
 <summary>Full <code>--help</code> output</summary>
 
 ```text
-usage: pip-size [-h] [--version] [--no-deps] [-a] [--all-extras-deep] [--extras PATTERNS]
+usage: pip-size [-h] [-r FILE] [--version] [--no-deps] [-a] [--all-extras-deep] [--extras PATTERNS]
                 [--skip NAMES] [--skip-installed] [--installed-from PYTHON] [--skip-file FILE]
-                [--proxy URL] [--no-cache] [--clear-cache] [--quiet] [--bytes] [--json]
-                [-v] [--extra-verbose]
+                [--proxy URL] [--no-cache] [--clear-cache] [--bytes]
+                [--format {tree,list,json,total}] [--sort {tree,size,name}] [--top N] [-v]
+                [--extra-verbose]
                 [package]
 
 Calculate real download size of a PyPI package. Zero downloads.
@@ -199,9 +203,16 @@ options:
                         supported).
   --no-cache            Bypass cache and always fetch fresh data from PyPI.
   --clear-cache         Delete all cached PyPI responses and exit.
-  --quiet               Print only the total size and nothing else.
   --bytes               Report all sizes in raw bytes instead of human-readable units.
-  --json                Output the full dependency tree as JSON.
+  --format {tree,list,json,total}
+                        What to print: tree (default), list (one line per package, like ls -l: own
+                        size, then the path 'requests / urllib3==2.8.0'), json (the full tree) or
+                        total (only the total size).
+  --sort {tree,size,name}
+                        Order of the list format: tree (default), size (largest first) or name.
+                        Implies --format list.
+  --top N               Show only the N largest packages of the list format (implies
+                        --format list and --sort size).
   -v, --verbose         Trace the resolution steps on stderr, in the style of curl -v ('* ...'
                         lines). Repeat (-vv) to add HTTP requests, wheel scoring, marker
                         evaluation and cache hits.

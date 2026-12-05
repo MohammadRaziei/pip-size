@@ -63,11 +63,11 @@ pip-size fastapi --skip-installed
 pip-size fastapi --skip numpy,pandas
 
 # Only a number, for scripts
-pip-size requests --quiet            # 655.3 KB
-pip-size requests --quiet --bytes    # 671058
+pip-size requests --format total            # 655.3 KB
+pip-size requests --format total --bytes    # 671058
 
 # The tree as JSON
-pip-size requests --json
+pip-size requests --format json
 ```
 
 !!! tip "Quote brackets and globs"

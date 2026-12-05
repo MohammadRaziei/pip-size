@@ -22,7 +22,7 @@ pip_size.resolve("idna").to_dict()
 ```
 
 Nodes with dependencies add a `dependencies` list; `via_extra`, `skipped`, `local` and `built_from` appear on the
-nodes they apply to. This differs from [`pip-size --json`](../guide/output.md#json), which formats
+nodes they apply to. This differs from [`pip-size --format json`](../guide/output.md#json), which formats
 sizes as text and adds `*_bytes` fields: `to_dict()` always uses integers.
 
 ## PackageInfo
@@ -77,7 +77,7 @@ from pip_size import Printer
 
 res = pip_size.resolve("idna")
 Printer().print_tree(res)                    # the tree
-Printer().print_json(res)                    # the CLI's --json document
+Printer().print_json(res)                    # the CLI's --format json document
 Printer(as_bytes=True).print_quiet(res)      # 69583
 Printer.format_size(69583)                   # '68.0 KB'
 ```
