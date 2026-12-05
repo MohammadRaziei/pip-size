@@ -6,6 +6,8 @@ public API between minor releases.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-05
+
 ### Added
 
 - **`-r` / `--requirement FILE` sizes a whole requirements file.** All listed packages are resolved together into one tree whose top node is the file, with a combined total in which shared dependencies are counted once. Repeatable, `-` reads stdin, and it can be combined with a package (`pip-size flask -r requirements.txt`). Every existing option (`--skip`, `--skip-installed`, `--no-deps`, extras, `--json`, `--quiet`) applies to the whole file. Supports comments, `\` continuation, `-r` includes, `--hash`, and environment markers; direct URLs, local paths, `-e`, `-c` and index options are skipped and reported as warnings. If a listed package cannot be resolved, pip-size lists the failing ones and exits with status 1 instead of printing a wrong total.
@@ -84,7 +86,8 @@ public API between minor releases.
 
 See the [release page](https://github.com/MohammadRaziei/pip-size/releases/tag/v0.2.0).
 
-[Unreleased]: https://github.com/MohammadRaziei/pip-size/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/MohammadRaziei/pip-size/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/MohammadRaziei/pip-size/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MohammadRaziei/pip-size/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MohammadRaziei/pip-size/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MohammadRaziei/pip-size/compare/v0.3.1...v0.4.0
