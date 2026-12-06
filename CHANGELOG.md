@@ -6,27 +6,24 @@ public API between minor releases.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
+This release adds sizing a whole requirements file and several packages side by side, and changes
+the command line's output options. It removes `--json` and `--quiet`: see *Removed* for what to
+use instead.
+
 ### Added
 
-- **Several packages at once, each sized on its own: `pip-size mmdr mermaidx`.** The positional argument takes any number of requirements, separated by spaces like `pip install`, and prints one result per package, side by side. The same package can be given twice, which makes it a comparison (`pip-size mermaidx==0.11.0 mermaidx==0.10.0 --format total`). `tree` prints one tree after the other, `list` one list per package under a `name==version:` heading, `total` one `size  name==version` line per package, and `json` an array of trees (a single package is still a single object). With `--format total`, a last line resolves the packages as one install and says `together: compatible, 1.8 MB in total` (shared packages counted once) or `together: incompatible` followed by the clash. To get that install as a full tree, use a requirements file.
-- **`resolve_many()` / `resolve_many_async()`** return one `Resolution` per spec, independently, and `PipSize.run()` accepts a list. `resolve()` with a list of specs is one install (a group node, shared packages counted once, clashes in `Resolution.conflicts`). A single string with several names (`"mmdr mermaidx"`) is an error that tells you to pass them as separate arguments.
-- **`--format tree|list|json|total` chooses what is printed.** `tree` is the default. `list` prints one line per package, like `ls -l`: the package's own size and its path through the tree (`requests / urllib3==2.8.0`), under a `total` line. `json` and `total` are what `--json` and `--quiet` used to print. `PipSize(format=...)` takes the same names.
-- **`--sort tree|size|name` and `--top N` for the list.** `--top N` keeps the `N` largest packages and says how many were left out; both imply `--format list`, and `--top` implies `--sort size`. With any other format they are an error.
-
-### Changed
-
-- **A requirements file given next to a package is a separate result.** `pip-size flask -r requirements.txt` used to merge them into one tree; now each argument is sized on its own and the file is sized as a whole. `resolve(spec, requirements=...)` still merges them.
+- **`-r` / `--requirement FILE` sizes a whole requirements file.** All listed packages are resolved together into one tree whose top node is the file, with a combined total in which shared dependencies are counted once. Repeatable, `-` reads stdin, and given next to packages it is one more result, sized as a whole. Every option (`--skip`, `--skip-installed`, `--no-deps`, extras, `--format`) applies to the whole file. Supports comments, `\` continuation, `-r` includes, `--hash`, and environment markers; direct URLs, local paths, `-e`, `-c` and index options are skipped and reported as warnings. If a listed package cannot be resolved, pip-size lists the failing ones and exits with status 1 instead of printing a wrong total.
+- **`--format tree|list|json|total` chooses what is printed.** `tree` is the default. `list` prints one line per package, like `ls -l`: the package's own size and its path through the tree (`requests / urllib3==2.8.0`), under a `total` line. `json` and `total` are what `--json` and `--quiet` used to print.
+- **`--sort tree|size|name` and `--top N` for the list.** `--top N` keeps the `N` largest packages and says how many were left out. Both imply `--format list`, and `--top` implies `--sort size`; with any other format they are an error.
+- **Several packages at once, each sized on its own: `pip-size mmdr mermaidx`.** The positional argument takes any number of requirements, separated by spaces like `pip install`, and prints one result per package, side by side. The same package can be given twice, which makes it a comparison: `pip-size mermaidx==0.11.0 mermaidx==0.10.0 --format total`. `tree` prints one tree after the other, `list` one list per package under a `name==version:` heading, `total` one `size  name==version` line per package, and `json` an array of trees (a single package is still a single object). Wheels and sources can be among them. A single string with several names (`"mmdr mermaidx"`) is an error that tells you to pass them as separate arguments.
+- **A `together:` line under `--format total`.** It resolves the packages as one install and says `together: compatible, 1.8 MB in total` (shared packages counted once) or `together: incompatible`, followed by the clash. It is left out for a single package, and when a wheel or source is among them. To get that install as a full tree, use a requirements file.
+- **Python API.** `resolve(requirements=...)` and `PipSize(requirements=...)` take requirements files; the result's root is a group node (`PackageInfo.group`, `"group": true` in JSON) that is not counted as a package in `Resolution.packages`. `resolve_many()` / `resolve_many_async()` return one `Resolution` per spec, independently; `resolve()` with a list of specs is one install, with clashes in `Resolution.conflicts`; `PipSize(format=...)` takes the same names as `--format`; and `RequirementsFileError` is raised for an unreadable or invalid requirements file.
 
 ### Removed
 
-- **`--json` and `--quiet` are gone; use `--format json` and `--format total`.** `--quiet` suggested that it silenced something, when it prints only the total size, so the output choice now lives in one option. The CLI rejects the old flags with `unrecognized arguments`. The `as_json` and `quiet` arguments of `PipSize` still work.
-
-## [0.7.0] - 2026-12-05
-
-### Added
-
-- **`-r` / `--requirement FILE` sizes a whole requirements file.** All listed packages are resolved together into one tree whose top node is the file, with a combined total in which shared dependencies are counted once. Repeatable, `-` reads stdin, and it can be combined with a package (`pip-size flask -r requirements.txt`). Every existing option (`--skip`, `--skip-installed`, `--no-deps`, extras, `--json`, `--quiet`) applies to the whole file. Supports comments, `\` continuation, `-r` includes, `--hash`, and environment markers; direct URLs, local paths, `-e`, `-c` and index options are skipped and reported as warnings. If a listed package cannot be resolved, pip-size lists the failing ones and exits with status 1 instead of printing a wrong total.
-- **`resolve(requirements=...)`, `PipSize(requirements=...)` and `RequirementsFileError`.** The result's root is a group node (`PackageInfo.group`, `"group": true` in JSON) that is not counted as a package in `Resolution.packages`.
+- **`--json` and `--quiet`.** `--quiet` suggested that it silenced something, when it prints only the total size, so the choice of output now lives in one option. The CLI rejects the old flags with `unrecognized arguments`. To migrate: `--json` becomes `--format json`, `--quiet` becomes `--format total`, and `--quiet --bytes` becomes `--format total --bytes`. The `as_json` and `quiet` arguments of `PipSize` still work.
 
 ## [0.6.0] - 2026-12-04
 
