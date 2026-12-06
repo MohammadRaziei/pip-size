@@ -76,14 +76,63 @@ out; it implies `--format list --sort size`, so `pip-size -r requirements.txt --
 most. `--sort` and `--top` also imply `--format list`. They only apply to the list: with `--format json` or
 `--format total`, which always print the whole result, they are an error.
 
-## `--format total` and `--bytes`
+### Several packages
+
+With several packages, each gets its own list under a `name==version:` heading, like `ls -R`:
+
+```text
+$ pip-size idna certifi --format list
+idna==3.21:
+total 68.1 KB
+  68.1 KB  idna==3.21
+
+certifi==2026.11.20:
+total 124.9 KB
+  124.9 KB  certifi==2026.11.20
+```
+
+## `--format total` and `--bytes` {#total}
 
 ```bash
 pip-size requests --format total            # 655.3 KB
 pip-size requests --format total --bytes    # 671058
 ```
 
-The total never includes [skipped](skipping.md) packages.
+The total never includes [skipped](skipping.md) packages. With several packages there is one
+line per package, sizes aligned, which makes versions easy to compare:
+
+```text
+$ pip-size idna==3.20 idna==3.21 --format total
+68.0 KB  idna==3.20
+68.1 KB  idna==3.21
+```
+
+A last `together:` line resolves all the packages as one install and says whether that works. When
+it does, it gives the download with every shared dependency counted once:
+
+```text
+$ pip-size mmdr mermaidx --format total
+1.2 MB  mmdr==0.4.1
+1.4 MB  mermaidx==0.11.0
+together: compatible, 1.8 MB in total
+```
+
+The combined size is smaller than the sum of the lines by exactly what the packages share, and
+skipped packages are not counted in it. When the packages need different versions of something, the
+line says so and names the clash:
+
+```text
+$ pip-size idna==3.20 idna==3.21 --format total
+68.0 KB  idna==3.20
+68.1 KB  idna==3.21
+together: incompatible
+  idna==3.20 selected, but the request requires idna==3.21
+```
+
+Compatibility is decided by the same rule as the *Version conflicts* warning: each package is
+resolved once, against the first requirement seen, so a conflict can be reported where pip's
+backtracking would find a way out. There is no `together:` line for a single package, or when a wheel
+or source is among them, since those are sized on their own.
 
 ## JSON (`--format json`) {#json}
 
@@ -103,6 +152,19 @@ pip-size idna --format json
 }
 ```
 
+### Several packages
+
+With several packages the output is a JSON **array**, one tree per package in the order given, each
+exactly like the object above. One package is still a single object, not an array.
+
+```bash
+pip-size mermaidx==0.11.0 mermaidx==0.10.0 --format json \
+  | python -c "import sys, json; [print(d['version'], d['total_size_bytes']) for d in json.load(sys.stdin)]"
+```
+
+A requirements file (`-r`) is a result whose root is a **group**: `"group": true`, the file's name as
+`name`, and an empty `version` and `filename`. Its packages are under `dependencies`.
+
 ### Fields of every node
 
 | Field | Type | Meaning |
@@ -112,6 +174,7 @@ pip-size idna --format json
 | `total_size`, `total_size_bytes` | string, integer | The node and everything below it, skipped packages not counted. |
 | `filename` | string | The distribution file chosen. `"N/A"` if no file fits this platform. |
 | `dependencies` | array | Child nodes. Absent for leaves. |
+| `group` | boolean | `true` on the root of a requirements file, which is not a package itself. Only if applicable. |
 | `via_extra` | string | The extra that pulled the package in. Only if applicable. |
 | `skipped` | string | The reason it is skipped. Only if applicable. |
 | `local` | boolean | `true` for a local wheel or one built from source. Only if applicable. |

@@ -1,5 +1,5 @@
 from .__about__ import __version__
-from .api import PipSize, resolve, resolve_async
+from .api import PipSize, resolve, resolve_async, resolve_many, resolve_many_async
 from .cache import Cache
 from .models import Conflict, PackageInfo, Resolution
 from .printer import Printer
@@ -12,7 +12,7 @@ from .wheel import LocalWheel, read_wheel
 
 __all__ = [
     "__version__",
-    "resolve", "resolve_async", "PipSize",
+    "resolve", "resolve_async", "resolve_many", "resolve_many_async", "PipSize",
     "Resolution", "PackageInfo", "Conflict", "SkipRules", "LocalWheel", "read_wheel",
     "PipSizeError", "BuildError", "RequirementsFileError", "ResolutionError", "SkipSourceError", "WheelError",
     "Cache", "DependencyResolver", "Printer",

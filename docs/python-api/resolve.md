@@ -6,6 +6,7 @@ resolve(spec=None, *, requirements=(), no_deps=False, all_extras=False, all_extr
         use_cache=True, proxy=None, progress=None) -> Resolution
 
 async resolve_async(...)   same arguments, awaitable
+resolve_many(specs, **options) -> list[Resolution]     several packages, each on its own
 ```
 
 Resolves a package and its dependency tree and returns a [`Resolution`](results.md#resolution).
@@ -19,6 +20,32 @@ Nothing is printed unless you pass `progress`.
 | A `packaging.requirements.Requirement` | `Requirement("requests[socks]")` |
 | A path to a local wheel (`str` or `os.PathLike`), optionally with extras | `"./dist/mypkg-1.0-py3-none-any.whl"`, `"./dist/mypkg-1.0-py3-none-any.whl[server]"` |
 | A source to build a wheel from first: a project directory, an sdist archive, a VCS URL or a direct reference | `"./my-project"`, `"git+https://github.com/owner/repo"`, `"mypkg[x] @ git+https://..."`. See [Directories, git URLs and archives](../guide/source-builds.md). |
+
+### Several packages: resolve_many()
+
+```python
+resolve_many(specs, **options) -> list[Resolution]
+async resolve_many_async(specs, **options)
+```
+
+Sizes each spec **on its own** and returns one `Resolution` per spec, in order, so the same package
+can be given twice with different versions. A dependency two packages share is counted in both. Any
+option of `resolve()` can be passed (not `requirements`: a file is one install, give it to
+`resolve()`). If one package fails, the first error is raised.
+
+```python
+old, new = pip_size.resolve_many(["mermaidx==0.10.0", "mermaidx==0.11.0"])
+new.total_size - old.total_size          # how much the new release grew
+```
+
+A list passed to `resolve()` is the opposite: **one install**, like `pip install a b`. The result is
+a group node, shared dependencies are counted once, and `Resolution.conflicts` says whether the
+packages clash. This is what the `together:` line of `--format total` is made from.
+
+```python
+res = pip_size.resolve(["mmdr", "mermaidx"])
+res.total_size, res.conflicts            # the combined download, and [] if they are compatible
+```
 
 ### Requirements files
 

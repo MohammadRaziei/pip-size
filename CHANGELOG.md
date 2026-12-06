@@ -8,8 +8,14 @@ public API between minor releases.
 
 ### Added
 
+- **Several packages at once, each sized on its own: `pip-size mmdr mermaidx`.** The positional argument takes any number of requirements, separated by spaces like `pip install`, and prints one result per package, side by side. The same package can be given twice, which makes it a comparison (`pip-size mermaidx==0.11.0 mermaidx==0.10.0 --format total`). `tree` prints one tree after the other, `list` one list per package under a `name==version:` heading, `total` one `size  name==version` line per package, and `json` an array of trees (a single package is still a single object). With `--format total`, a last line resolves the packages as one install and says `together: compatible, 1.8 MB in total` (shared packages counted once) or `together: incompatible` followed by the clash. To get that install as a full tree, use a requirements file.
+- **`resolve_many()` / `resolve_many_async()`** return one `Resolution` per spec, independently, and `PipSize.run()` accepts a list. `resolve()` with a list of specs is one install (a group node, shared packages counted once, clashes in `Resolution.conflicts`). A single string with several names (`"mmdr mermaidx"`) is an error that tells you to pass them as separate arguments.
 - **`--format tree|list|json|total` chooses what is printed.** `tree` is the default. `list` prints one line per package, like `ls -l`: the package's own size and its path through the tree (`requests / urllib3==2.8.0`), under a `total` line. `json` and `total` are what `--json` and `--quiet` used to print. `PipSize(format=...)` takes the same names.
 - **`--sort tree|size|name` and `--top N` for the list.** `--top N` keeps the `N` largest packages and says how many were left out; both imply `--format list`, and `--top` implies `--sort size`. With any other format they are an error.
+
+### Changed
+
+- **A requirements file given next to a package is a separate result.** `pip-size flask -r requirements.txt` used to merge them into one tree; now each argument is sized on its own and the file is sized as a whole. `resolve(spec, requirements=...)` still merges them.
 
 ### Removed
 

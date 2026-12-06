@@ -49,6 +49,7 @@ release costs your users before anyone installs it.
 - **A Python library, not just a CLI.** `import pip_size` and call `pip_size.resolve()` (or `await pip_size.resolve_async()`): you get a typed result object and nothing is printed.
 - **Works on what you are about to ship.** Point it at a `.whl` (size and `METADATA` are read from the file), or at a project directory or `git+https://` URL, which is built into a wheel first.
 - **A list, not just a tree.** `--format list` prints one line per package like `ls -l`; `--top 10` shows what weighs the most.
+- **Compare packages, or versions.** `pip-size mermaidx==0.11.0 mermaidx==0.10.0 --format total` sizes each one on its own, side by side.
 - **A whole project at once.** `pip-size -r requirements.txt` resolves every listed package together into one tree; shared dependencies are counted once.
 - **Skip what is already there.** Keep numpy, torch or anything installed in the tree with its size, but leave it out of the total.
 - **Made for scripts and CI.** `--format total --bytes` prints one number, `--format json` prints only JSON, and an unresolvable package exits with status 1.

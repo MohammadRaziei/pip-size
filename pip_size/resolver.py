@@ -174,7 +174,8 @@ class DependencyResolver:
 
     async def _process(self, item: _WorkItem) -> list[_WorkItem]:
         key = canonicalize_name(item.name)
-        self._requirements[key].append((item.spec, item.parent.name if item.parent else None))
+        asked_by = item.parent.name if item.parent and not item.parent.group else None    # None = the request itself
+        self._requirements[key].append((item.spec, asked_by))
         if key in self._seen:
             log.debug("skip  %s  (already resolved)", item.name)
             return []
@@ -211,7 +212,12 @@ class DependencyResolver:
                 skipped   = reason,
             )
             note = f"  (skipped: {reason})" if reason else ""
-            required_by = f", required by {item.parent.name}" if item.parent else ""
+            if item.parent is None:
+                required_by = ""
+            elif item.parent.group:
+                required_by = ", requested"
+            else:
+                required_by = f", required by {item.parent.name}"
             self._say(
                 f"{indent}  ✓ {pkg.name}=={pkg.version}  →  {pkg.filename}{note}",
                 trace=f"Selected {pkg.name}=={pkg.version} ({pkg.filename}{', skipped: ' + reason if reason else ''})"

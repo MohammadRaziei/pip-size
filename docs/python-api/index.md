@@ -50,7 +50,7 @@ asyncio.run(compare(["requests", "httpx", "aiohttp"]))
 
 | Name | Page |
 | --- | --- |
-| `resolve`, `resolve_async` | [resolve()](resolve.md) |
+| `resolve`, `resolve_async`, `resolve_many`, `resolve_many_async` | [resolve()](resolve.md) |
 | `Resolution`, `PackageInfo`, `Conflict`, `Printer`, `PipSize` | [Result objects](results.md) |
 | `SkipRules` | [Skip rules](skip-rules.md) |
 | `read_wheel`, `LocalWheel` | [Wheels](wheels.md) |

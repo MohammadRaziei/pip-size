@@ -54,10 +54,14 @@ def main() -> None:
         description="Calculate real download size of a PyPI package. Zero downloads."
     )
     parser.add_argument(
-        "package",
-        nargs="?",
+        "packages",
+        nargs="*",
+        metavar="package",
         help='a requirement ("requests", "requests==2.31.0", "requests[security]") '
-             'or the path to a local .whl file (optionally "x.whl[extra]"), or a source to build a wheel from first: a project directory, an sdist archive, or a VCS URL ("git+https://...")',
+             'or the path to a local .whl file (optionally "x.whl[extra]"), or a source to build a wheel from first: a project directory, an sdist archive, or a VCS URL ("git+https://..."). '
+             'Give several, separated by spaces, to size each one on its own, side by side '
+             '("mmdr mermaidx", or two versions: "mermaidx==0.11.0 mermaidx==0.10.0"); '
+             'quote one that contains < or > ("flask>=3")',
     )
     parser.add_argument(
         "-r", "--requirement",
@@ -65,7 +69,7 @@ def main() -> None:
         default=[],
         metavar="FILE",
         help="Size a whole requirements file, like pip install -r (repeatable; '-' reads stdin). "
-             "Shared dependencies are counted once. Can be combined with a package.",
+             "Shared dependencies are counted once. Shown as one more result next to any packages given.",
     )
     parser.add_argument("--version", action="version", version=f"pip-size {__version__}")
     parser.add_argument(
@@ -208,7 +212,7 @@ def main() -> None:
         parser.error(f"--sort and --top only apply to the list format, not {fmt}")
     if fmt is None and (args.sort or args.top):
         fmt = "list"
-    if not args.package and not args.requirement:
+    if not args.packages and not args.requirement:
         parser.error("a package or -r/--requirement FILE is required")
 
     try:
@@ -232,7 +236,7 @@ def main() -> None:
             skip_files    = args.skip_file,
             installed_from= args.installed_from,
             requirements  = args.requirement,
-        ).run(args.package)
+        ).run(args.packages[0] if len(args.packages) == 1 else args.packages or None)
         if not ok:
             sys.exit(1)
     except RuntimeError as exc:

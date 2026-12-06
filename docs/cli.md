@@ -1,7 +1,7 @@
 # Command line
 
 ```text
-pip-size [options] package
+pip-size [options] package [package ...]
 pip-size [options] -r requirements.txt
 ```
 
@@ -19,7 +19,7 @@ see [Requirements files](#requirements-files).
 
 | Option | Meaning |
 | --- | --- |
-| `-r FILE`, `--requirement FILE` | Resolve every requirement of a requirements file together, like `pip install -r`. Repeatable; `-` reads stdin. Can be combined with a `package`. |
+| `-r FILE`, `--requirement FILE` | Resolve every requirement of a requirements file together, like `pip install -r`. Repeatable; `-` reads stdin. The file is one more result next to any packages given. |
 
 ### Dependencies
 
@@ -113,6 +113,38 @@ $ pip-size idna -v
 
 Lowercase spellings (`https_proxy`, ...) work too.
 
+## Several packages
+
+Give several packages, separated by spaces, and each one is sized **on its own**, side by side. That
+is a comparison: the same package can be given twice, with different versions.
+
+```text
+$ pip-size mermaidx==0.11.0 mermaidx==0.10.0 --format total
+1.2 MB  mermaidx==0.11.0
+1.1 MB  mermaidx==0.10.0
+```
+
+Each package gets its own tree and total, so a dependency two of them share is counted in both. With
+`--format total`, a last `together:` line says whether they can be installed together and, if so,
+what the download is with shared packages counted once (see [the total](guide/output.md#total)). To
+get that as a full tree, put the packages in a [requirements file](#requirements-files):
+`pip-size -r requirements.txt`.
+
+How each format shows several results:
+
+| Format | Several packages |
+| --- | --- |
+| `tree` | One tree after the other. |
+| `list` | One list per package, each under a `name==version:` heading, like `ls -R`. `--sort` and `--top` apply to each list. |
+| `total` | One `size  name==version` line per package, sizes aligned, then a `together:` line: compatible and the combined size, or incompatible and why. |
+| `json` | A JSON array with one tree per package, in the order given. One package is still a single object. |
+
+The space is the separator, as in `pip install`: each package is its own argument, so a requirement
+with `<` or `>` needs quotes (`pip-size "flask>=3" mmdr`). Wheels and sources can be mixed in too.
+A single quoted string with several names (`"idna certifi"`) is an error that tells you to pass them
+separately. If any package cannot be resolved, nothing is printed and the exit status is 1. A
+`-r` file given next to packages is one more result, sized as a whole.
+
 ## Requirements files
 
 `-r` resolves all the listed packages in one go and prints one tree whose top node is the file:
@@ -146,10 +178,12 @@ $ pip-size -r requirements.txt
 
 ```bash
 pip-size -r requirements.txt --format total --bytes   # one number for the whole project
+pip-size mmdr mermaidx                         # several packages, side by side
+pip-size mermaidx==0.11.0 mermaidx==0.10.0 --format total   # compare two versions
 pip-size -r requirements.txt --top 10          # what weighs the most
 pip-size torch --format list                   # the whole closure, one line per package
 pip-size -r requirements.txt --skip-installed  # only what is still missing
-pip-size flask -r requirements.txt             # a package plus a file, in one tree
+pip-size flask -r requirements.txt             # flask, and the file as a whole, side by side
 pip freeze | pip-size -r -                     # a requirements file from stdin
 pip-size "requests[socks]" --skip idna        # extras and skipping together
 pip-size mypkg --extras "test,dev*" --no-deps  # the package alone, with extras named
@@ -169,7 +203,7 @@ usage: pip-size [-h] [-r FILE] [--version] [--no-deps] [-a] [--all-extras-deep] 
                 [--proxy URL] [--no-cache] [--clear-cache] [--bytes]
                 [--format {tree,list,json,total}] [--sort {tree,size,name}] [--top N] [-v]
                 [--extra-verbose]
-                [package]
+                [package ...]
 
 Calculate real download size of a PyPI package. Zero downloads.
 
@@ -177,13 +211,16 @@ positional arguments:
   package               a requirement ("requests", "requests==2.31.0", "requests[security]")
                         or the path to a local .whl file (optionally "x.whl[extra]"), or a
                         source to build a wheel from first: a project directory, an sdist
-                        archive, or a VCS URL ("git+https://...")
+                        archive, or a VCS URL ("git+https://..."). Give several, separated by
+                        spaces, to size each one on its own, side by side ("mmdr mermaidx", or
+                        two versions: "mermaidx==0.11.0 mermaidx==0.10.0"); quote one that
+                        contains < or > ("flask>=3")
 
 options:
   -h, --help            show this help message and exit
   -r FILE, --requirement FILE
                         Size a whole requirements file, like pip install -r (repeatable; '-' reads
-                        stdin). Shared dependencies are counted once. Can be combined with a package.
+                        stdin). Shared dependencies are counted once. Shown as one more result next to any packages given.
   --version             show program's version number and exit
   --no-deps             Show size of the package itself only, without resolving dependencies.
   -a, --all-extras      Activate EVERY extra declared by the root package (worst-case install

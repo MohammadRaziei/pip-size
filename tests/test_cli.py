@@ -190,11 +190,13 @@ def test_requirement_file_option(monkeypatch, capsys, tmp_path):
     assert capsys.readouterr().out.strip() == "1250"
 
 
-def test_requirement_file_with_a_package(monkeypatch, capsys, tmp_path):
+def test_requirement_file_next_to_a_package_is_a_separate_result(monkeypatch, capsys, tmp_path):
     reqs = tmp_path / "requirements.txt"
     reqs.write_text("child\n")
     ok_cli(monkeypatch, "shared==1.0", "--requirement", str(reqs), "--format", "total", "--bytes")
-    assert capsys.readouterr().out.strip() == str(200 + 50 + 40)
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split("  ", 1) for line in lines[:2]] == [[" 40", "shared==1.0"], ["250", str(reqs)]]
+    assert lines[2] == "together: compatible, 290 in total"
 
 
 def test_requirement_file_errors_exit_nonzero(monkeypatch, capsys, tmp_path):
@@ -302,3 +304,76 @@ def test_python_api_format_argument(capsys):
         PipSize(format="xml")
     assert PipSize(format="total", as_bytes=True).run("root") is True
     assert capsys.readouterr().out.strip() == "1250"
+
+
+# ---- several packages: each sized on its own ------------------------------------------------
+
+def test_several_packages_are_sized_side_by_side(monkeypatch, capsys):
+    ok_cli(monkeypatch, "child", "root==2.0", "--format", "total", "--bytes")
+    assert capsys.readouterr().out.splitlines() == [
+        " 250  child==1.5", "1250  root==2.0", "together: compatible, 1250 in total"]
+
+
+def test_the_same_package_twice_is_a_comparison(monkeypatch, capsys):
+    ok_cli(monkeypatch, "child", "child", "--format", "total", "--bytes")
+    assert capsys.readouterr().out.splitlines() == [
+        "250  child==1.5", "250  child==1.5", "together: compatible, 250 in total"]
+
+
+def test_several_packages_tree_has_one_tree_each(monkeypatch, capsys):
+    ok_cli(monkeypatch, "child", "root==2.0")
+    out = capsys.readouterr().out
+    assert "child==1.5  200.0 B  (total: 250.0 B)" in out
+    assert "root==2.0  1000.0 B  (total: 1.2 KB)" in out
+    assert out.index("child==1.5") < out.index("root==2.0")
+
+
+def test_several_packages_json_is_an_array(monkeypatch, capsys):
+    ok_cli(monkeypatch, "child", "root==2.0", "--format", "json")
+    data = json.loads(capsys.readouterr().out)
+    assert [(d["name"], d["total_size_bytes"]) for d in data] == [("child", 250), ("root", 1250)]
+    ok_cli(monkeypatch, "child", "--format", "json")
+    assert isinstance(json.loads(capsys.readouterr().out), dict)          # one package: still an object
+
+
+def test_several_packages_list_has_a_header_per_package(monkeypatch, capsys):
+    ok_cli(monkeypatch, "child", "root==2.0", "--format", "list", "--bytes")
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "child==1.5:" and lines[1] == "total 250"
+    assert "root==2.0:" in lines and lines[lines.index("root==2.0:") - 1] == ""
+
+
+def test_several_packages_trace(monkeypatch, capsys, clean_trace_logger):
+    ok_cli(monkeypatch, "child", "root==2.0", "-v", "--format", "total")
+    lines = capsys.readouterr().err.splitlines()
+    assert lines[0] == "* Resolving 'child', 'root==2.0'"
+    assert "* Done, child==1.5: total download size 250.0 B" in lines
+
+
+def test_one_failing_package_fails_the_run(monkeypatch, capsys):
+    assert run_cli(monkeypatch, "child", "no-such-package") == 1
+    assert "no-such-package" in capsys.readouterr().err
+    assert capsys.readouterr().out == ""
+
+
+def test_several_names_in_one_string_get_a_hint(monkeypatch, capsys):
+    assert run_cli(monkeypatch, "child shared==1.0") == 1
+    assert "pass them as separate arguments: pip-size child shared==1.0" in capsys.readouterr().err
+
+
+def test_together_counts_shared_packages_once_and_honours_skip(monkeypatch, capsys):
+    ok_cli(monkeypatch, "child", "root==2.0", "--skip", "leaf", "--format", "total", "--bytes")
+    assert capsys.readouterr().out.splitlines() == [
+        " 200  child==1.5", "1200  root==2.0", "together: compatible, 1200 in total"]
+
+
+def test_together_says_incompatible_and_why_when_the_versions_clash(monkeypatch, capsys):
+    ok_cli(monkeypatch, "root==1.0", "root==2.0", "--format", "total", "--bytes")      # same package, two versions
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[2] == "together: incompatible"
+    assert lines[3] == "  root==1.0 selected, but the request requires root==2.0"
+
+
+def test_no_together_line_for_one_package(monkeypatch, capsys):
+    ok_cli(monkeypatch, "child", "--format", "total", "--bytes")
+    assert capsys.readouterr().out.strip() == "250"

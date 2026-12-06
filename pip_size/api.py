@@ -25,7 +25,7 @@ import asyncio
 import logging
 import os
 import sys
-from typing import Callable, Iterable
+from typing import Callable, Iterable, Sequence
 
 from packaging.requirements import InvalidRequirement, Requirement
 
@@ -52,7 +52,7 @@ def _as_set(values: str | Iterable[str] | None) -> set[str] | None:
 
 
 async def resolve_async(
-    spec:           str | os.PathLike[str] | Requirement | None = None,
+    spec:           str | os.PathLike[str] | Requirement | Sequence[str | os.PathLike[str] | Requirement] | None = None,
     *,
     requirements:   str | os.PathLike[str] | Iterable[str | os.PathLike[str]] = (),
     no_deps:        bool                         = False,
@@ -75,6 +75,9 @@ async def resolve_async(
                     a Requirement, the path to a local .whl (optionally "x.whl[extra]"), or a
                     source to build a wheel from first: a project directory, an sdist archive,
                     or a VCS URL ("git+https://...", "name @ git+https://...")
+                    A list of plain requirements is one install, like ``pip install a b``: the result is a
+                    group node and a package needed by several is counted once. Use resolve_many()
+                    to size each one on its own instead.
     requirements    requirements file(s) to resolve together, like ``pip install -r`` ("-" = stdin).
                     The result is a group node holding every requested package; a package needed
                     by several of them is counted once. Can be combined with a plain *spec*.
@@ -92,19 +95,21 @@ async def resolve_async(
     cannot be resolved, RequirementsFileError if a requirements file is unreadable or invalid.
     """
     files = _as_paths(requirements)
-    if spec is None and not files:
+    specs = [] if spec is None else list(spec) if isinstance(spec, (list, tuple)) else [spec]
+    if not specs and not files:
         raise ResolutionError("no package given")
     rules = skip_rules or SkipRules.build(
         names=skip, skip_installed=skip_installed, freeze_files=skip_files, python=installed_from,
     )
     extras_filter = _as_set(extras)
 
-    if files:
+    if files or len(specs) > 1:
         return await _resolve_requirements(
-            spec, files, rules=rules, extras_filter=extras_filter, no_deps=no_deps,
+            specs, files, rules=rules, extras_filter=extras_filter, no_deps=no_deps,
             all_extras=all_extras, all_extras_deep=all_extras_deep, use_cache=use_cache,
             proxy=proxy, progress=progress,
         )
+    spec = specs[0]
 
     wheel = None
     req   = None
@@ -126,7 +131,7 @@ async def resolve_async(
                 try:
                     req = Requirement(text)
                 except InvalidRequirement as exc:
-                    raise ResolutionError(f"Invalid requirement {text!r}: {exc}") from exc
+                    raise ResolutionError(_invalid_requirement(text, exc)) from exc
 
     async with PyPIClient(proxy=proxy, use_cache=use_cache) as client:
         resolver = DependencyResolver(
@@ -148,6 +153,20 @@ async def resolve_async(
     return Resolution(root=root, conflicts=resolver.conflicts, warnings=resolver.warnings)
 
 
+def _invalid_requirement(text: str, exc: Exception) -> str:
+    """The message for an unparsable requirement, with a hint when it looks like several in one string."""
+    message = f"Invalid requirement {text!r}: {exc}"
+    parts = text.split()
+    if len(parts) > 1:
+        try:
+            for part in parts:
+                Requirement(part)
+        except InvalidRequirement:
+            return message
+        message += f"\n  To size several packages, pass them as separate arguments: pip-size {' '.join(parts)}"
+    return message
+
+
 def _as_paths(values: str | os.PathLike[str] | Iterable[str | os.PathLike[str]]) -> list[str]:
     if isinstance(values, (str, os.PathLike)):
         return [os.fspath(values)]
@@ -155,7 +174,7 @@ def _as_paths(values: str | os.PathLike[str] | Iterable[str | os.PathLike[str]])
 
 
 async def _resolve_requirements(
-    spec:  str | os.PathLike[str] | Requirement | None,
+    specs: list[str | os.PathLike[str] | Requirement],
     files: list[str],
     *,
     rules:           SkipRules,
@@ -171,20 +190,23 @@ async def _resolve_requirements(
     entries: list[Requirement] = []
     warnings: list[str] = []
 
-    if spec is not None:
+    names: list[str] = []
+    for spec in specs:
         if isinstance(spec, Requirement):
             entries.append(spec)
-        else:
-            text = os.fspath(spec)
-            if parse_wheel_spec(text) is not None or parse_source_spec(text) is not None:
-                raise ResolutionError(
-                    f"{text!r} is a wheel or source path and cannot be combined with a requirements file; "
-                    "resolve it on its own"
-                )
-            try:
-                entries.append(Requirement(text))
-            except InvalidRequirement as exc:
-                raise ResolutionError(f"Invalid requirement {text!r}: {exc}") from exc
+            names.append(str(spec))
+            continue
+        text = os.fspath(spec)
+        if parse_wheel_spec(text) is not None or parse_source_spec(text) is not None:
+            raise ResolutionError(
+                f"{text!r} is a wheel or source path and cannot be combined with other packages or a "
+                "requirements file; resolve it on its own"
+            )
+        try:
+            entries.append(Requirement(text))
+        except InvalidRequirement as exc:
+            raise ResolutionError(_invalid_requirement(text, exc)) from exc
+        names.append(text)
 
     for path in files:
         parsed = parse_requirements_file(path)
@@ -193,7 +215,10 @@ async def _resolve_requirements(
     if not entries:
         raise ResolutionError(f"no requirements found in {', '.join(files)}")
 
-    label = ("stdin" if files[0] == "-" else files[0]) if spec is None and len(files) == 1 else "requirements"
+    if files:
+        label = ("stdin" if files[0] == "-" else files[0]) if not specs and len(files) == 1 else "requirements"
+    else:
+        label = ", ".join(names) if len(names) <= 3 else f"{len(names)} packages"
     async with PyPIClient(proxy=proxy, use_cache=use_cache) as client:
         resolver = DependencyResolver(
             client          = client,
@@ -217,6 +242,31 @@ def _require_no_running_loop(name: str) -> None:
         f"{name}() cannot be called from a running event loop (async code, Jupyter, ...). "
         "Use `await pip_size.resolve_async(...)` there instead."
     )
+
+
+async def resolve_many_async(
+    specs: Sequence[str | os.PathLike[str] | Requirement],
+    **kwargs,
+) -> list[Resolution]:
+    """
+    Resolve several packages **independently**, side by side: one :class:`Resolution` per spec, in the
+    order given, each with its own tree and total (a dependency shared by two of them is counted in
+    both). The same package can appear twice, which makes it a comparison:
+    ``await resolve_many_async(["mermaidx==0.11.0", "mermaidx==0.10.0"])``.
+
+    *kwargs* are the options of :func:`resolve_async` (``requirements`` excluded: a requirements
+    file is one install, pass it to ``resolve_async``). If any package fails to resolve, the first
+    error is raised.
+    """
+    if "requirements" in kwargs:
+        raise TypeError("resolve_many does not take requirements; resolve the file with resolve_async")
+    return list(await asyncio.gather(*(resolve_async(spec, **kwargs) for spec in specs)))
+
+
+def resolve_many(specs: Sequence[str | os.PathLike[str] | Requirement], **kwargs) -> list[Resolution]:
+    """Synchronous wrapper around :func:`resolve_many_async`."""
+    _require_no_running_loop("resolve_many")
+    return asyncio.run(resolve_many_async(specs, **kwargs))
 
 
 def resolve(spec: str | os.PathLike[str] | Requirement | None = None, **kwargs) -> Resolution:
@@ -287,53 +337,79 @@ class PipSize:
         self.installed_from = installed_from
         self.requirements   = _as_paths(requirements)
 
-    def run(self, package_spec: str | None = None) -> bool:
+    def run(self, package_spec: str | Sequence[str] | None = None) -> bool:
         """Run synchronously. Returns True if everything was resolved."""
         _require_no_running_loop("PipSize.run")
         return asyncio.run(self.run_async(package_spec))
 
-    async def run_async(self, package_spec: str | None = None) -> bool:
+    async def run_async(self, package_spec: str | Sequence[str] | None = None) -> bool:
         machine = self.format in ("json", "total")    # stdout must stay clean
         printer = Printer(as_bytes=self.as_bytes)
 
         self._log_header(package_spec)
         log.debug("cache dir: %s", Cache.directory())
 
+        specs = [] if package_spec is None else list(package_spec) if isinstance(package_spec, (list, tuple)) else [package_spec]
+        options = dict(
+            no_deps         = self.no_deps,
+            all_extras      = self.all_extras,
+            all_extras_deep = self.all_extras_deep,
+            extras          = self.extras_filter,
+            skip            = self.skip,
+            skip_installed  = self.skip_installed,
+            skip_files      = self.skip_files,
+            installed_from  = self.installed_from,
+            use_cache       = self.use_cache,
+            proxy           = self.proxy,
+        )
+        # every package is sized on its own; a requirements file is sized as one install
+        jobs = [resolve_async(spec, **options) for spec in specs]
+        if self.requirements:
+            jobs.append(resolve_async(None, requirements=self.requirements, **options))
+
         try:
-            res = await resolve_async(
-                package_spec,
-                no_deps        = self.no_deps,
-                all_extras     = self.all_extras,
-                all_extras_deep = self.all_extras_deep,
-                extras         = self.extras_filter,
-                skip           = self.skip,
-                skip_installed = self.skip_installed,
-                skip_files     = self.skip_files,
-                installed_from = self.installed_from,
-                requirements   = self.requirements,
-                use_cache      = self.use_cache,
-                proxy          = self.proxy,
-            )
+            results = list(await asyncio.gather(*jobs))
         except PipSizeError as exc:
             if not machine:
                 print(f"\n❌ {exc}", file=sys.stderr)
             return False
 
-        log.info("Done, total download size %s", Printer.format_size(res.total_size))
-
-        if self.format == "json":
-            printer.print_json(res)
-        elif self.format == "total":
-            printer.print_quiet(res)
-        elif self.format == "list":
-            printer.print_list(res, sort=self.sort, top=self.top)
-        else:
-            printer.print_tree(res)
+        for res in results:
+            of = f" {Printer.label(res)}:" if len(results) > 1 else ""
+            log.info("Done,%s total download size %s", of, Printer.format_size(res.total_size))
+        together = await self._together(specs, options) if self.format == "total" and len(results) > 1 else None
+        self._emit(printer, results, together)
         return True
 
-    def _log_header(self, package_spec: str | None) -> None:
+    async def _together(self, specs: list[str], options: dict) -> Resolution | None:
+        """The packages resolved as one install; None if a wheel or source is among them."""
+        try:
+            return await resolve_async(specs, requirements=self.requirements, **options)
+        except PipSizeError as exc:
+            log.info("No together line: %s", exc)
+            return None
+
+    def _emit(self, printer: Printer, results: list[Resolution], together: Resolution | None = None) -> None:
+        """Print one or several results in the chosen format."""
+        many = len(results) > 1
+        if self.format == "json":
+            printer.print_json_many(results) if many else printer.print_json(results[0])
+        elif self.format == "total":
+            printer.print_totals(results, together) if many else printer.print_quiet(results[0])
+        elif self.format == "list":
+            for number, res in enumerate(results):
+                if many:
+                    print(f"{'' if number == 0 else chr(10)}{printer.label(res)}:")
+                printer.print_list(res, sort=self.sort, top=self.top)
+        else:
+            for res in results:
+                printer.print_tree(res)
+
+    def _log_header(self, package_spec: str | Sequence[str] | None) -> None:
         """The opening lines of the ``-v`` trace."""
-        if package_spec is not None:
+        if isinstance(package_spec, (list, tuple)):
+            log.info("Resolving %s", ", ".join(f"'{spec}'" for spec in package_spec))
+        elif package_spec is not None:
             log.info("Resolving '%s'", package_spec)
         if self.requirements:
             log.info("Resolving requirements from %s", ", ".join(self.requirements))

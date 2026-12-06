@@ -19,8 +19,7 @@ class Printer:
 
     def print_tree(self, res: Resolution) -> None:
         root = res.root
-        title = root.name if root.group else f"{root.name}=={root.version}"
-        print(f"\n  {title}  {self._size_str(root)}{self._tags(root)}")
+        print(f"\n  {self.label(res)}  {self._size_str(root)}{self._tags(root)}")
         for i, dep in enumerate(root.dependencies):
             self._print_node(dep, prefix="  ", is_last=(i == len(root.dependencies) - 1))
         self._print_summary(res)
@@ -60,7 +59,43 @@ class Printer:
     def print_quiet(self, res: Resolution) -> None:
         print(self._fmt(res.total_size))
 
+    @staticmethod
+    def label(res: Resolution) -> str:
+        """``name==version`` for a package, the name alone for a requirements-file group."""
+        root = res.root
+        return root.name if root.group else f"{root.name}=={root.version}"
+
+    def print_totals(self, results: list[Resolution], together: Resolution | None = None) -> None:
+        """
+        One ``size  package`` line per result, sizes aligned (for several packages side by side).
+        *together* is the same packages resolved as one install: a last line says whether they are
+        compatible and, if so, what the download is with shared packages counted once; if not, what
+        conflicts.
+        """
+        rows = [(self._fmt(res.total_size), self.label(res)) for res in results]
+        width = max(len(size) for size, _ in rows)
+        for size, name in rows:
+            print(f"{size:>{width}}  {name}")
+        if together is None:
+            return
+        if not together.conflicts:
+            print(f"together: compatible, {self._fmt(together.total_size)} in total")
+            return
+        print("together: incompatible")
+        for c in together.conflicts[:3]:
+            who = c.required_by or "the request"
+            print(f"  {c.name}=={c.version} selected, but {who} requires {c.name}{c.requirement}")
+        if len(together.conflicts) > 3:
+            print(f"  ... and {len(together.conflicts) - 3} more")
+
+    def print_json_many(self, results: list[Resolution]) -> None:
+        """A JSON array with one tree per result, in the order given."""
+        print(json.dumps([self._result_dict(res) for res in results], indent=2))
+
     def print_json(self, res: Resolution) -> None:
+        print(json.dumps(self._result_dict(res), indent=2))
+
+    def _result_dict(self, res: Resolution) -> dict:
         out = self._to_dict(res.root)
         if res.skipped:
             out["skipped_size"]       = self._fmt(res.skipped_size)
@@ -70,7 +105,7 @@ class Printer:
             out["conflicts"] = [vars(c) for c in res.conflicts]
         if res.warnings:
             out["warnings"] = list(res.warnings)
-        print(json.dumps(out, indent=2))
+        return out
 
     def _print_summary(self, res: Resolution) -> None:
         if res.skipped:

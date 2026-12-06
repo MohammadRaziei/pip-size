@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from pip_size import PipSize, resolve
+from pip_size import PipSize, resolve, resolve_many
 from pip_size.errors import RequirementsFileError, ResolutionError
 from pip_size.requirements import parse_requirements_file
 
@@ -158,3 +158,72 @@ class TestResolveRequirements:
         PipSize(requirements=[path]).run()
         first = capsys.readouterr().out.strip().splitlines()[0]
         assert first.startswith(path) and "==" not in first and "(total: 1.2 KB)" in first
+
+
+# ---- resolve_many: independent results ------------------------------------------------------
+
+@pytest.mark.usefixtures("fake_pypi")
+class TestResolveMany:
+    def test_one_result_per_spec_in_order_each_with_its_own_total(self):
+        results = resolve_many(["root==2.0", "child"])
+        assert [r.root.name for r in results] == ["root", "child"]
+        assert [r.total_size for r in results] == [1250, 250]        # child is counted in both
+
+    def test_the_same_package_can_be_given_twice(self):
+        a, b = resolve_many(["child", "child"])
+        assert a.total_size == b.total_size == 250 and not a.root.group
+
+    def test_options_apply_to_every_package(self):
+        assert [r.total_size for r in resolve_many(["root==2.0", "child"], no_deps=True)] == [1000, 200]
+
+    def test_a_failing_package_raises(self):
+        with pytest.raises(ResolutionError, match="no-such-package"):
+            resolve_many(["child", "no-such-package"])
+
+    def test_requirements_files_are_not_accepted(self, tmp_path):
+        with pytest.raises(TypeError, match="requirements"):
+            resolve_many(["child"], requirements=write(tmp_path, "r.txt", "leaf\n"))
+
+
+# ---- a list of specs is one install ------------------------------------------------------------
+
+@pytest.mark.usefixtures("fake_pypi")
+class TestListOfSpecsIsOneInstall:
+    def test_group_node_named_after_the_packages(self):
+        res = resolve(["child", "shared==1.0"])
+        assert res.root.group and res.root.name == "child, shared==1.0"
+        assert [d.name for d in res.root.dependencies] == ["child", "shared"]
+        assert res.total_size == 200 + 50 + 40
+
+    def test_shared_dependencies_are_counted_once(self):
+        results = resolve_many(["root==2.0", "child"])
+        assert sum(r.total_size for r in results) == 1500
+        assert resolve(["root==2.0", "child"]).total_size == 1250
+
+    def test_version_clash_is_reported_as_a_conflict(self):
+        res = resolve(["root==1.0", "root==2.0"])
+        assert [(c.name, c.version, c.requirement, c.required_by) for c in res.conflicts] == [
+            ("root", "1.0", "==2.0", None)]
+
+    def test_skip_applies(self):
+        assert resolve(["root==2.0", "child"], skip="leaf").total_size == 1200
+
+    def test_a_list_of_one_is_just_that_package(self):
+        res = resolve(["child"])
+        assert not res.root.group and res.root.name == "child"
+
+    def test_long_lists_get_a_short_label(self):
+        assert resolve(["child", "shared==1.0", "leaf", "root==2.0"]).root.name == "4 packages"
+
+    def test_requirement_objects_are_accepted(self):
+        from packaging.requirements import Requirement
+        res = resolve([Requirement("child"), "leaf"])
+        assert [d.name for d in res.root.dependencies] == ["child", "leaf"]
+
+    def test_a_wheel_path_cannot_be_one_of_several(self):
+        with pytest.raises(ResolutionError, match="cannot be combined with other packages"):
+            resolve(["child", "x-1.0-py3-none-any.whl"])
+
+    def test_several_packages_in_one_string_get_a_hint(self):
+        with pytest.raises(ResolutionError, match="pass them as separate arguments: pip-size child shared==1.0"):
+            resolve("child shared==1.0")
